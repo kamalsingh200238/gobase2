@@ -3,7 +3,9 @@ module github.com/kamalsingh2000238/gobase
 go 1.24.6
 
 require (
+	github.com/caarlos0/env/v11 v11.3.1
 	github.com/gookit/validate v1.5.6
+	github.com/joho/godotenv v1.5.1
 	github.com/rs/zerolog v1.34.0
 )
 

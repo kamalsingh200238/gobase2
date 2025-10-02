@@ -1,0 +1,30 @@
+// Package cfg reads environment variables
+package cfg
+
+type AppServerConfig struct {
+	Host         string `env:"SERVER_HOST"          envDefault:"127.0.0.1"`
+	Port         int    `env:"SERVER_PORT"          evnDefault:"3000"`
+	ReadTimeout  int    `env:"SERVER_READ_TIMEOUT"  envDefault:"30"`
+	WriteTimeout int    `env:"SERVER_WRITE_TIMEOUT" envDefault:"30"`
+}
+
+type DatabaseConfig struct {
+	DBURL  string `env:"DATABASE_URL,required"`
+	DBName string `env:"DATABASE_NAME,required"`
+}
+
+type AuthConfig struct{}
+
+type RedisConfig struct {
+	Host string `env:"REDIS_HOST,required"`
+	Port int    `env:"REDIS_PORT,required"`
+}
+
+type SMTPConfig struct {
+	Host        string `env:"MAIL_HOST,required"`
+	Port        string `env:"MAIL_PORT,required"`
+	Username    string `env:"MAIL_USERNAME,required"`
+	Password    string `env:"MAIL_PASSWORD,required"`
+	FromAddress string `env:"MAIL_FROM_ADDRESS,required"`
+	UseTLS      bool   `env:"MAIL_USE_TLS"               envDefault:"false"`
+}
