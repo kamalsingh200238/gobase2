@@ -1,4 +1,4 @@
-// Package events
+// Package events handles registering events using asynq
 package events
 
 import (
