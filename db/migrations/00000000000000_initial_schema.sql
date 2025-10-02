@@ -1,0 +1,22 @@
+-- migrate:up
+CREATE TABLE users (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    name text NOT NULL,
+    email text UNIQUE NOT NULL,
+    password_hash text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX idx_users_id ON users (id);
+CREATE UNIQUE INDEX idx_users_email ON users (email);
+
+CREATE TABLE password_reset_tokens (
+    token_hash text PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL
+);
+
+-- migrate:down
+DROP TABLE IF EXISTS password_reset_tokens;
+DROP TABLE IF EXISTS users;
