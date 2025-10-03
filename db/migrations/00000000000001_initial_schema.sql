@@ -1,6 +1,6 @@
 -- migrate:up
 CREATE TABLE users (
-    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    id uuid PRIMARY KEY DEFAULT generate_uuid_v7(),
     name text NOT NULL,
     email text UNIQUE NOT NULL,
     password_hash text NOT NULL,
