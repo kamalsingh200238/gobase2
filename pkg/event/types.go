@@ -1,5 +1,5 @@
-// Package events handles registering events using asynq
-package events
+// Package event handles registering events using asynq
+package event
 
 import (
 	"encoding/json"
