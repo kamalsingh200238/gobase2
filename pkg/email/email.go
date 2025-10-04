@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/a-h/templ"
-	"github.com/kamalsingh2000238/gobase/internal/cfg"
+	"github.com/kamalsingh200238/gobase/internal/cfg"
 )
 
 type EmailService struct {
