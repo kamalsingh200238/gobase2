@@ -27,7 +27,7 @@ func (u *URLBuilder) Query(key, value string) {
 	u.queryParams.Set(key, value)
 }
 
-func (u *URLBuilder) String(ctx echo.Context) string {
+func (u *URLBuilder) URL(ctx echo.Context) string {
 	relativePath := ctx.Echo().Reverse(u.routeName, u.pathParams...)
 	fullURL := fmt.Sprintf("%s://%s%s", ctx.Scheme(), ctx.Request().Host, relativePath)
 
@@ -37,6 +37,6 @@ func (u *URLBuilder) String(ctx echo.Context) string {
 	return fullURL
 }
 
-func (u *URLBuilder) BuildSafe(ctx echo.Context) templ.SafeURL {
-	return templ.URL(u.String(ctx))
+func (u *URLBuilder) SafeURL(ctx echo.Context) templ.SafeURL {
+	return templ.URL(u.URL(ctx))
 }
