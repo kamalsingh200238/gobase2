@@ -22,7 +22,7 @@ type EmailService struct {
 	useTLS       bool
 }
 
-func NewService(cfg cfg.SMTPConfig) *EmailService {
+func New(cfg cfg.SMTPConfig) *EmailService {
 	return &EmailService{
 		smtpHost:     cfg.Host,
 		smtpPort:     cfg.Port,

@@ -8,7 +8,7 @@ import (
 	"github.com/gookit/validate"
 )
 
-func Init() {
+func New() {
 	validate.Config(func(opt *validate.GlobalOption) {
 		opt.StopOnError = false
 	})
