@@ -20,8 +20,6 @@ func (s *Server) registerRoutes() error {
 
 	s.e.Use(authService.SessionMiddleware)
 
-	s.e.Logger.Info("check")
-
 	s.e.GET("/auth/register", authService.ShowRegisterPage).Name = routename.AuthRegisterPage
 	// s.e.POST("/auth/register", authService.RegisterUser).Name = "auth.register"
 
