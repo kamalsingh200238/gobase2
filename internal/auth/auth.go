@@ -1,0 +1,47 @@
+// Package auth contains the logic to handle
+package auth
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/kamalsingh200238/gobase/db"
+	"github.com/kamalsingh200238/gobase/internal/cfg"
+	"github.com/kamalsingh200238/gobase/internal/session"
+	"github.com/kamalsingh200238/gobase/pkg/event"
+)
+
+type AuthService struct {
+	authConfig     cfg.AuthConfig
+	db             *db.DAO
+	eventPublisher *event.Publisher
+	sessionManager *session.SessionManager
+}
+
+var (
+	ErrEmailTaken                 = errors.New("email is already taken")
+	ErrInvalidCredentials         = errors.New("invalid credentials")
+	ErrPasswordResetTokenNotFound = errors.New("password reset token not found")
+	ErrUserNotFound               = errors.New("user not found")
+)
+
+func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Publisher) (*AuthService, error) {
+	sessionManager, err := session.NewSessionManager(
+		config.SessionCookieName,
+		db,
+		config.SessionDuration,
+		config.SessionEncryptionKey,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create session manager: %w", err)
+	}
+
+	authService := &AuthService{
+		authConfig:     config,
+		db:             db,
+		eventPublisher: eventsPublisher,
+		sessionManager: sessionManager,
+	}
+
+	return authService, nil
+}

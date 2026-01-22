@@ -10,6 +10,11 @@ import (
 
 type EventType string
 
+const (
+	UserRegisteredEvent     EventType = "user:registered"
+	UserForgotPasswordEvent EventType = "user:forgotPassword"
+)
+
 type Event struct {
 	ID        uuid.UUID       `json:"id"`
 	Type      EventType       `json:"type"`

@@ -3,7 +3,7 @@ package cfg
 
 type AppServerConfig struct {
 	Host         string `env:"SERVER_HOST"          envDefault:"127.0.0.1"`
-	Port         int    `env:"SERVER_PORT"          evnDefault:"3000"`
+	Port         int    `env:"SERVER_PORT"          envDefault:"3000"`
 	ReadTimeout  int    `env:"SERVER_READ_TIMEOUT"  envDefault:"30"`
 	WriteTimeout int    `env:"SERVER_WRITE_TIMEOUT" envDefault:"30"`
 }
@@ -13,7 +13,11 @@ type DatabaseConfig struct {
 	DBName string `env:"DATABASE_NAME,required"`
 }
 
-type AuthConfig struct{}
+type AuthConfig struct {
+	SessionCookieName    string `env:"SESSION_COOKIE_NAME,required"`
+	SessionDuration      int    `env:"SESSION_COOKIE_DURATION,required"`
+	SessionEncryptionKey string `env:"SESSION_ENCRYPTION_KEY,required"`
+}
 
 type RedisConfig struct {
 	Host string `env:"REDIS_HOST,required"`
@@ -26,5 +30,5 @@ type SMTPConfig struct {
 	Username    string `env:"MAIL_USERNAME,required"`
 	Password    string `env:"MAIL_PASSWORD,required"`
 	FromAddress string `env:"MAIL_FROM_ADDRESS,required"`
-	UseTLS      bool   `env:"MAIL_USE_TLS"               envDefault:"false"`
+	UseTLS      bool   `env:"MAIL_USE_TLS"`
 }

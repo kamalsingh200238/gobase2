@@ -1,0 +1,118 @@
+package auth
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/gookit/validate"
+	"github.com/jackc/pgx/v5"
+	"github.com/kamalsingh200238/gobase/db"
+	"github.com/kamalsingh200238/gobase/pkg/response"
+	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
+	"github.com/kamalsingh200238/gobase/pkg/validation"
+	"github.com/labstack/echo/v4"
+	"github.com/rs/zerolog/log"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type registerUserReq struct {
+	Name            string `form:"name"                  validate:"required"`
+	Email           string `form:"email"                 validate:"required|email"`
+	Password        string `form:"password"              validate:"min_len:8|password"`
+	ConfirmPassword string `form:"password_confirmation" validate:"required"`
+	RememberMe      bool   `form:"remember_me"           validate:"-"`
+}
+
+func (r registerUserReq) Messages() map[string]string {
+	return validate.MS{
+		"Name.required":    "Name is required",
+		"Email.required":   "Email is required",
+		"Email.email":      "Email is invalid",
+		"Password.min_len": "Password length less then 8 chars",
+	}
+}
+
+func (a *AuthService) ShowRegisterPage(c echo.Context) error {
+	if err := a.sessionManager.RegenerateSession(c, nil); err != nil {
+		fmt.Printf("failed to regenerate session: %v", err)
+	}
+	return response.Render(c, http.StatusOK, pages.RegisterPage(c, pages.RegisterFormData{}, map[string]string{}))
+}
+
+func (a *AuthService) Register(c echo.Context) error {
+	var req registerUserReq
+	if err := c.Bind(&req); err != nil {
+		log.Err(err).Msg("error in reading form data from request")
+		return echo.ErrInternalServerError
+	}
+
+	v := validate.Struct(req)
+	if !v.Validate() {
+		errs := validation.FormatValidationErrors(v.Errors.All())
+		return response.Render(
+			c,
+			http.StatusBadRequest,
+			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs),
+		)
+	}
+
+	if req.Password != req.ConfirmPassword {
+		errs := map[string]string{
+			"ConfirmPassword": "Passwords do not match",
+		}
+		return response.Render(
+			c,
+			http.StatusBadRequest,
+			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs),
+		)
+	}
+
+	err := a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+		_, err := qtx.GetUserByEmail(c.Request().Context(), req.Email)
+		if err == nil {
+			return ErrEmailTaken
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("error in checking for existing user: %w", err)
+		}
+
+		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+		if err != nil {
+			return fmt.Errorf("failed to hash password: %w", err)
+		}
+
+		id, err := uuid.NewV7()
+		if err != nil {
+			return fmt.Errorf("failed to generate uuid v7: %w", err)
+		}
+
+		user, err := qtx.CreateUser(c.Request().Context(), db.CreateUserParams{
+			ID:           id,
+			Name:         req.Name,
+			Email:        req.Email,
+			PasswordHash: string(hashedPassword),
+		})
+		if err != nil {
+			return fmt.Errorf("failed to create user: %w", err)
+		}
+
+		if err = a.sessionManager.RegenerateSession(c, &user); err != nil {
+			return fmt.Errorf("failed to regenerate session: %w", err)
+		}
+
+		// TODO: ADD VERIFY EMAIL LINK
+		err = a.eventPublisher.PublishUserRegistered(user.ID, user.Email, user.Name, "")
+		if err != nil {
+			return fmt.Errorf("failed to publish user registered event in queue: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
