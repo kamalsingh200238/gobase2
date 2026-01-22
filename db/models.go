@@ -5,21 +5,32 @@
 package db
 
 import (
+	"time"
+
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type PasswordResetToken struct {
 	TokenHash string
 	UserID    uuid.UUID
-	ExpiresAt pgtype.Timestamptz
+	ExpiresAt time.Time
+}
+
+type Session struct {
+	ID           string
+	UserID       uuid.UUID
+	IpAddress    *string
+	UserAgent    *string
+	Payload      string
+	LastActivity time.Time
 }
 
 type User struct {
-	ID           uuid.UUID
-	Name         string
-	Email        string
-	PasswordHash string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID              uuid.UUID
+	Name            string
+	Email           string
+	PasswordHash    string
+	EmailVerifiedAt *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }

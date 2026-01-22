@@ -1,4 +1,4 @@
-\restrict iWSO2iddwmH843upNxk11uRVQc4AxjXUPzkCw0fLBGIjLq0NUjzAMh1Fyr1Ci2X
+\restrict k7a2hDs8zkClNmrU9nBwVKTdUuZYndkgihRRNGeQEoab3lwac7MjplCNse7Tj69
 
 -- Dumped from database version 17.6 (Debian 17.6-2.pgdg13+1)
 -- Dumped by pg_dump version 17.6 (Homebrew)
@@ -103,6 +103,7 @@ CREATE TABLE public.users (
     name text NOT NULL,
     email text NOT NULL,
     password_hash text NOT NULL,
+    remember_token text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -166,7 +167,7 @@ ALTER TABLE ONLY public.password_reset_tokens
 -- PostgreSQL database dump complete
 --
 
-\unrestrict iWSO2iddwmH843upNxk11uRVQc4AxjXUPzkCw0fLBGIjLq0NUjzAMh1Fyr1Ci2X
+\unrestrict k7a2hDs8zkClNmrU9nBwVKTdUuZYndkgihRRNGeQEoab3lwac7MjplCNse7Tj69
 
 
 --

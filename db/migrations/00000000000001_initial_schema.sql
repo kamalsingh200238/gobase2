@@ -4,12 +4,26 @@ CREATE TABLE users (
     name text NOT NULL,
     email text UNIQUE NOT NULL,
     password_hash text NOT NULL,
+    email_verified_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE UNIQUE INDEX idx_users_id ON users (id);
 CREATE UNIQUE INDEX idx_users_email ON users (email);
+
+CREATE TABLE sessions (
+    id text PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    ip_address text,
+    user_agent text,
+    payload text NOT NULL,
+    last_activity timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_sessions_id ON sessions (id);
+CREATE UNIQUE INDEX idx_sessions_users ON sessions (user_id);
 
 CREATE TABLE password_reset_tokens (
     token_hash text PRIMARY KEY,

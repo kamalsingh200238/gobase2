@@ -7,9 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createPasswordResetToken = `-- name: CreatePasswordResetToken :one
@@ -24,7 +24,7 @@ RETURNING
 type CreatePasswordResetTokenParams struct {
 	TokenHash string
 	UserID    uuid.UUID
-	ExpiresAt pgtype.Timestamptz
+	ExpiresAt time.Time
 }
 
 func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordResetToken, error) {
@@ -40,7 +40,7 @@ users (id, name, email, password_hash)
 VALUES
 ($1, $2, $3, $4)
 RETURNING
-    id, name, email, password_hash, created_at, updated_at
+    id, name, email, password_hash, email_verified_at, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -63,6 +63,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Name,
 		&i.Email,
 		&i.PasswordHash,
+		&i.EmailVerifiedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -81,7 +82,7 @@ func (q *Queries) DeletePasswordResetToken(ctx context.Context, tokenHash string
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, name, email, password_hash, created_at, updated_at
+SELECT id, name, email, password_hash, email_verified_at, created_at, updated_at
 FROM users
 WHERE email = $1
 `
@@ -94,6 +95,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.Name,
 		&i.Email,
 		&i.PasswordHash,
+		&i.EmailVerifiedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -101,7 +103,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, password_hash, created_at, updated_at
+SELECT id, name, email, password_hash, email_verified_at, created_at, updated_at
 FROM
     users
 WHERE
@@ -116,6 +118,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Name,
 		&i.Email,
 		&i.PasswordHash,
+		&i.EmailVerifiedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -123,7 +126,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 const getUserByPasswordResetToken = `-- name: GetUserByPasswordResetToken :one
-SELECT u.id, u.name, u.email, u.password_hash, u.created_at, u.updated_at
+SELECT u.id, u.name, u.email, u.password_hash, u.email_verified_at, u.created_at, u.updated_at
 FROM
     users AS u
 INNER JOIN password_reset_tokens AS prt ON u.id = prt.user_id
@@ -140,6 +143,7 @@ func (q *Queries) GetUserByPasswordResetToken(ctx context.Context, tokenHash str
 		&i.Name,
 		&i.Email,
 		&i.PasswordHash,
+		&i.EmailVerifiedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -154,7 +158,7 @@ SET
 WHERE
     id = $2
 RETURNING
-    id, name, email, password_hash, created_at, updated_at
+    id, name, email, password_hash, email_verified_at, created_at, updated_at
 `
 
 type UpdateUserPasswordParams struct {
@@ -170,6 +174,7 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 		&i.Name,
 		&i.Email,
 		&i.PasswordHash,
+		&i.EmailVerifiedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

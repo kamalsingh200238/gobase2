@@ -1,0 +1,28 @@
+-- name: CreateSession :one
+INSERT INTO
+sessions (id, user_id, ip_address, user_agent, payload, last_activity, expires_at)
+VALUES
+($1, $2, $3, $4, $5, $6, $7)
+RETURNING
+    *;
+
+-- name: GetSessionByID :one
+SELECT *
+FROM
+    sessions
+WHERE
+    id = $1;
+
+-- name: UpdateSession :one
+UPDATE sessions
+SET
+    payload = $1,
+    last_activity = $2
+WHERE
+    id = $3
+RETURNING
+    *;
+
+-- name: DeleteSessionByID :exec
+DELETE FROM sessions
+WHERE id = $1;
