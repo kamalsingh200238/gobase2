@@ -16,6 +16,15 @@ type PasswordResetToken struct {
 	ExpiresAt time.Time
 }
 
+type RememberToken struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	TokenHash  string
+	ExpiresAt  time.Time
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
 type Session struct {
 	ID           string
 	UserID       uuid.UUID
