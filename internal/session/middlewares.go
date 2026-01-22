@@ -21,7 +21,7 @@ func (sm *SessionManager) SessionMiddleware(next echo.HandlerFunc) echo.HandlerF
 		// store session in context
 		c.Set("session", session)
 
-		// csrf protection (for state-changing requests) - only if session exists
+		// csrf protection (for state-changing requests)
 		if sm.requiresCSRFCheck(c) && session != nil {
 			if err := sm.validateCSRFToken(c, session); err != nil {
 				// TODO: LOG CSRF WAS FAILED HERE

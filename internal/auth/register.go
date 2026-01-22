@@ -34,13 +34,8 @@ func (r registerUserReq) Messages() map[string]string {
 	}
 }
 
-// ShowRegisterPage renders the registration page with empty form data.
-// It regenerates the session to prevent session fixation attacks.
 func (a *AuthService) ShowRegisterPage(c echo.Context) error {
-	if err := a.sessionManager.RegenerateSession(c, nil); err != nil {
-		fmt.Printf("failed to regenerate session: %v", err)
-	}
-	return response.Render(c, http.StatusOK, pages.RegisterPage(c, pages.RegisterFormData{}, map[string]string{}))
+	return response.Render(c, http.StatusOK, pages.RegisterPage(c, pages.RegisterFormData{}, map[string]string{}, ""))
 }
 
 // Register handles user registration.
@@ -59,7 +54,7 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs),
+			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs, ""),
 		)
 	}
 
@@ -70,22 +65,23 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs),
+			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs, ""),
 		)
 	}
 
-	err := a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+	// Generate hash before transaction to prevent timing attacks
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
 		_, err := qtx.GetUserByEmail(c.Request().Context(), req.Email)
 		if err == nil {
 			return ErrEmailTaken
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("error in checking for existing user: %w", err)
-		}
-
-		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-		if err != nil {
-			return fmt.Errorf("failed to hash password: %w", err)
 		}
 
 		id, err := uuid.NewV7()

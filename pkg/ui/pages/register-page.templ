@@ -13,7 +13,7 @@ type RegisterFormData struct {
 	Email string
 }
 
-templ RegisterPage(c echo.Context, formData RegisterFormData, errors map[string]string) {
+templ RegisterPage(c echo.Context, formData RegisterFormData, errors map[string]string, csrfToken string) {
 	@layouts.BaseLayout(layouts.BaseLayoutParams{Title: "Register"}) {
 		<div class="tw:flex tw:justify-center tw:items-center tw:p-6 tw:min-h-screen">
 			<div class="tw:w-full tw:max-w-sm">
@@ -40,6 +40,7 @@ templ RegisterPage(c echo.Context, formData RegisterFormData, errors map[string]
 						hx-swap="outerHTML"
 						id="register-form"
 					>
+						<input type="hidden" name="_token" value={ csrfToken }/>
 						<div class="tw:space-y-6">
 							<div>
 								<wa-input
