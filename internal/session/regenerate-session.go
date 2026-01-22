@@ -8,21 +8,11 @@ import (
 )
 
 func (sm *SessionManager) RegenerateSession(c echo.Context, user *db.User) error {
-	oldSession, err := sm.GetSession(c)
-	if err != nil {
-		return fmt.Errorf("no active session to regenerate")
-	}
+	oldSession, _ := sm.GetSession(c)
 
 	newSession, err := sm.NewSession(c, user)
 	if err != nil {
 		return fmt.Errorf("failed to generate new session: %w", err)
-	}
-
-	if oldSession != nil {
-		newSession.IPAddress = oldSession.IPAddress
-		newSession.UserAgent = oldSession.UserAgent
-		newSession.Payload = oldSession.Payload
-		newSession.UserID = oldSession.UserID
 	}
 
 	// store the new session
