@@ -7,6 +7,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// PageExpired handles 419 Page Expired errors (usually CSRF or session expiry).
+// If the request is HTMX, it returns a toast notification.
+// Otherwise, it renders the internal server error page (should ideally be a dedicated 419 page).
 func PageExpired(c echo.Context) error {
 	if htmx.IsHTMX(c.Request()) {
 		err := htmx.NewResponse().

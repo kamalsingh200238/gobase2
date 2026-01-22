@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/kamalsingh200238/gobase/pkg/response"
+	"github.com/kamalsingh200238/gobase/internal/response"
 	"github.com/labstack/echo/v4"
 )
 

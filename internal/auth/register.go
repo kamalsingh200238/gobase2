@@ -9,9 +9,9 @@ import (
 	"github.com/gookit/validate"
 	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
-	"github.com/kamalsingh200238/gobase/pkg/response"
+	"github.com/kamalsingh200238/gobase/internal/response"
+	"github.com/kamalsingh200238/gobase/internal/validation"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
-	"github.com/kamalsingh200238/gobase/pkg/validation"
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
@@ -34,6 +34,8 @@ func (r registerUserReq) Messages() map[string]string {
 	}
 }
 
+// ShowRegisterPage renders the registration page with empty form data.
+// It regenerates the session to prevent session fixation attacks.
 func (a *AuthService) ShowRegisterPage(c echo.Context) error {
 	if err := a.sessionManager.RegenerateSession(c, nil); err != nil {
 		fmt.Printf("failed to regenerate session: %v", err)
@@ -41,6 +43,9 @@ func (a *AuthService) ShowRegisterPage(c echo.Context) error {
 	return response.Render(c, http.StatusOK, pages.RegisterPage(c, pages.RegisterFormData{}, map[string]string{}))
 }
 
+// Register handles user registration.
+// It validates the form data, checks for existing users, creates a new user,
+// generates a session, and publishes a registration event.
 func (a *AuthService) Register(c echo.Context) error {
 	var req registerUserReq
 	if err := c.Bind(&req); err != nil {
