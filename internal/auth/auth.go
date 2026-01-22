@@ -50,6 +50,34 @@ func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Pu
 }
 
 // SessionMiddleware wraps the session manager's middleware to be used by Echo.
+// It also handles session refresh using remember tokens.
 func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
-	return a.sessionManager.SessionMiddleware(next)
+	return func(c echo.Context) error {
+		// 1. Run the base session middleware logic (Cookie -> DB -> Context)
+		err := a.sessionManager.SessionMiddleware(func(c echo.Context) error {
+			// Check if we have a valid session
+			sess, _ := a.sessionManager.GetSession(c)
+
+			// 2. If NO session (expired or missing), try to refresh via Remember Token
+			if sess == nil {
+				if err := a.RefreshSessionFromRememberToken(c); err != nil {
+					// Refresh failed (invalid/stolen token) -> Clean up was already done in RefreshSession
+					// Just continue as guest
+				}
+				// Re-fetch session in case refresh succeeded
+				sess, _ = a.sessionManager.GetSession(c)
+			}
+
+			// 3. Store (possibly new) session in context for downstream handlers
+			// Note: sessionManager.SessionMiddleware already sets "session", but
+			// if we just refreshed, we need to ensure it's set.
+			if sess != nil {
+				c.Set("session", sess)
+			}
+
+			return next(c)
+		})(c)
+
+		return err
+	}
 }
