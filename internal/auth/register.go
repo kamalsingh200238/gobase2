@@ -18,7 +18,7 @@ import (
 )
 
 type registerUserReq struct {
-	Name            string `form:"name"                  validate:"required"`
+	FullName        string `form:"full_name"             validate:"required"`
 	Email           string `form:"email"                 validate:"required|email"`
 	Password        string `form:"password"              validate:"min_len:8|password"`
 	ConfirmPassword string `form:"password_confirmation" validate:"required"`
@@ -27,10 +27,10 @@ type registerUserReq struct {
 
 func (r registerUserReq) Messages() map[string]string {
 	return validate.MS{
-		"Name.required":    "Name is required",
-		"Email.required":   "Email is required",
-		"Email.email":      "Email is invalid",
-		"Password.min_len": "Password length less then 8 chars",
+		"FullName.required": "Full Name is required",
+		"Email.required":    "Email is required",
+		"Email.email":       "Email is invalid",
+		"Password.min_len":  "Password length less then 8 chars",
 	}
 }
 
@@ -48,13 +48,20 @@ func (a *AuthService) Register(c echo.Context) error {
 		return echo.ErrInternalServerError
 	}
 
+	// Get session to retrieve CSRF token for re-rendering if needed
+	sess, _ := a.sessionManager.GetSession(c)
+	csrfToken := ""
+	if sess != nil {
+		csrfToken = sess.Payload.CSRF
+	}
+
 	v := validate.Struct(req)
 	if !v.Validate() {
 		errs := validation.FormatValidationErrors(v.Errors.All())
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs, ""),
+			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, csrfToken),
 		)
 	}
 
@@ -65,7 +72,7 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{Name: req.Name, Email: req.Email}, errs, ""),
+			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, csrfToken),
 		)
 	}
 
@@ -91,7 +98,7 @@ func (a *AuthService) Register(c echo.Context) error {
 
 		user, err := qtx.CreateUser(c.Request().Context(), db.CreateUserParams{
 			ID:           id,
-			Name:         req.Name,
+			FullName:     req.FullName,
 			Email:        req.Email,
 			PasswordHash: string(hashedPassword),
 		})
@@ -104,7 +111,7 @@ func (a *AuthService) Register(c echo.Context) error {
 		}
 
 		// TODO: ADD VERIFY EMAIL LINK
-		err = a.eventPublisher.PublishUserRegistered(user.ID, user.Email, user.Name, "")
+		err = a.eventPublisher.PublishUserRegistered(user.ID, user.Email, user.FullName, "")
 		if err != nil {
 			return fmt.Errorf("failed to publish user registered event in queue: %w", err)
 		}
