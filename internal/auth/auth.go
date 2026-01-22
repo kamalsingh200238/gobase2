@@ -9,6 +9,7 @@ import (
 	"github.com/kamalsingh200238/gobase/internal/cfg"
 	"github.com/kamalsingh200238/gobase/internal/session"
 	"github.com/kamalsingh200238/gobase/pkg/event"
+	"github.com/labstack/echo/v4"
 )
 
 // AuthService handles authentication related operations like registration,
@@ -48,4 +49,9 @@ func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Pu
 	}
 
 	return authService, nil
+}
+
+// SessionMiddleware wraps the session manager's middleware to be used by Echo.
+func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
+	return a.sessionManager.SessionMiddleware(next)
 }

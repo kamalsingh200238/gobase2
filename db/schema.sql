@@ -155,6 +155,20 @@ CREATE UNIQUE INDEX idx_users_email ON public.users USING btree (email);
 CREATE UNIQUE INDEX idx_users_id ON public.users USING btree (id);
 
 
+CREATE TABLE public.sessions (
+    id text PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES public.users (id) ON DELETE CASCADE,
+    ip_address text,
+    user_agent text,
+    payload text NOT NULL,
+    last_activity timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_sessions_id ON public.sessions USING btree (id);
+CREATE UNIQUE INDEX idx_sessions_users ON public.sessions USING btree (user_id);
+
+
 --
 -- Name: password_reset_tokens password_reset_tokens_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --

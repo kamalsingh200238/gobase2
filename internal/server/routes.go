@@ -18,6 +18,8 @@ func (s *Server) registerRoutes() error {
 		return fmt.Errorf("failed to initialize auth service: %w", err)
 	}
 
+	s.e.Use(authService.SessionMiddleware)
+
 	s.e.Logger.Info("check")
 
 	s.e.GET("/auth/register", authService.ShowRegisterPage).Name = routename.AuthRegisterPage

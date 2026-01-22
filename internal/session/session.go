@@ -24,7 +24,7 @@ type SessionManager struct {
 	db                *db.DAO
 	sessionCookieName string
 	sessionDuration   time.Duration
-	sessionEnryptKey  string // TODO: Implement session encryption
+	sessionEncryptKey string // TODO: Implement session encryption
 }
 
 // Session represents a user session.
@@ -46,12 +46,17 @@ type Payload struct {
 }
 
 // NewSessionManager creates a new SessionManager.
-func NewSessionManager(cookieName string, db *db.DAO, sessionDuration int, sessionEncryptKey string) (*SessionManager, error) {
+func NewSessionManager(
+	cookieName string,
+	db *db.DAO,
+	sessionDuration int,
+	sessionEncryptKey string,
+) (*SessionManager, error) {
 	return &SessionManager{
 		db:                db,
 		sessionCookieName: cookieName,
 		sessionDuration:   time.Duration(sessionDuration) * time.Second,
-		sessionEnryptKey:  sessionEncryptKey,
+		sessionEncryptKey: sessionEncryptKey,
 	}, nil
 }
 
