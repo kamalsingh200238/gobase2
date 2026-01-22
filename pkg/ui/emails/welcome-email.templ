@@ -1,0 +1,25 @@
+package emails
+
+import "github.com/kamalsingh200238/gobase/pkg/ui/email-components"
+
+templ WelcomeEmail(userName string, userEmail string, emailVerificationLink string) {
+	@emailcomponents.Layout("Welcom to Gobase!") {
+		@emailcomponents.H2() {
+			Hello { userName },
+		}
+		@emailcomponents.Paragraph() {
+			Thank you for joining our community! We're very thrilled that you're a part of it. 
+			@emailcomponents.Button(emailcomponents.EmailButtonProps{
+				Alignment: emailcomponents.CenterEmailButtonAlign,
+				Text:      "Explore Dashboard",
+				URL:       emailVerificationLink,
+				Variant:   emailcomponents.PrimaryEmailButton,
+			})
+		}
+		@emailcomponents.Paragraph() {
+			Cheers,
+			<br/>
+			Gobase Team
+		}
+	}
+}

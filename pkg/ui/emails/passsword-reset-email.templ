@@ -1,0 +1,30 @@
+package emails
+
+import "github.com/kamalsingh200238/gobase/pkg/ui/email-components"
+
+templ PasswordResetEmail(userName string, userEmail string, resetLink string) {
+	@emailcomponents.Layout("Your Gobase Password Reset Request") {
+		@emailcomponents.H2() {
+			Hello { userName },
+		}
+		@emailcomponents.Paragraph() {
+			We received a request to reset the password associated with this email address.
+			If you made this request, please click the button below to set a new password.
+			@emailcomponents.Button(emailcomponents.EmailButtonProps{
+				Alignment: emailcomponents.CenterEmailButtonAlign,
+				Text:      "Reset Password",
+				URL:       resetLink,
+				Variant:   emailcomponents.PrimaryEmailButton,
+			})
+		}
+		@emailcomponents.Panel(emailcomponents.EmailPanelProps{
+			Variant: emailcomponents.WarningEmailPanel,
+		}) {
+			For security reasons, this link will expire in next 15 minutes. If you did not request a password reset, you can safely ignore this email.
+		}
+		@emailcomponents.SubCopy() {
+			If the button above doesn't work, copy and paste this link into your browser: 
+			@emailcomponents.Link(resetLink, resetLink)
+		}
+	}
+}

@@ -1,0 +1,9 @@
+package pages
+
+import "github.com/kamalsingh200238/gobase/pkg/ui/layouts"
+
+templ ForbiddenPage() {
+	@layouts.BaseLayout(layouts.BaseLayoutParams{Title: "Internal Server Error"}) {
+		403 Forbidden page
+	}
+}

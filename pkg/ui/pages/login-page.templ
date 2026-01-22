@@ -1,0 +1,85 @@
+package pages
+
+import (
+	"github.com/kamalsingh200238/gobase/internal/route-name"
+	"github.com/kamalsingh200238/gobase/pkg/ui/components"
+	"github.com/kamalsingh200238/gobase/pkg/ui/layouts"
+	"github.com/kamalsingh200238/gobase/pkg/url-builder"
+	"github.com/labstack/echo/v4"
+)
+
+type LoginFormData struct {
+	Email string
+}
+
+templ LoginPage(c echo.Context, formData LoginFormData, errors map[string]string) {
+	@layouts.BaseLayout(layouts.BaseLayoutParams{Title: "Login"}) {
+		<div class="tw:flex tw:justify-center tw:items-center tw:p-6 tw:min-h-screen">
+			<div class="tw:w-full tw:max-w-sm">
+				<div class="tw:space-y-8">
+					<div class="tw:space-y-4 tw:text-center">
+						<div>
+							<a class="link" href="/">
+								<div class="tw:mx-auto tw:size-9">
+									@components.MainLogo()
+								</div>
+								<span class="tw:sr-only">Log in to your account</span>
+							</a>
+						</div>
+						<div>
+							<h1 class="tw:text-xl tw:font-medium">Log in to your account</h1>
+							<p class="tw:mt-2 tw:text-sm">Enter your email and password below to log in</p>
+						</div>
+					</div>
+					<form
+						class="tw:space-y-6"
+						hx-post={ urlbuilder.New(routename.AuthLogin).SafeURL(c) }
+						hx-select="#login-form"
+						hx-swap="outerHTML"
+						hx-target="#login-form"
+						id="login-form"
+					>
+						<div class="tw:space-y-6">
+							<div>
+								<wa-input
+									type="email"
+									label="Email Address"
+									name="email"
+									autocomplete="email"
+									placeholder="email@example.com"
+									value={ formData.Email }
+									required
+								></wa-input>
+								@components.InputError(errors["Email"])
+							</div>
+							<div class="tw:relative">
+								<wa-input
+									type="password"
+									label="Password"
+									name="password"
+									placeholder="Password"
+									password-toggle
+									required
+								></wa-input>
+								@components.InputError(errors["Password"])
+								<div class="tw:absolute tw:-top-px tw:right-0">
+									<a
+										class="link"
+										href={ urlbuilder.New(routename.AuthForgotPasswordPage).SafeURL(c) }
+									>
+										Forgot password?
+									</a>
+								</div>
+							</div>
+							<wa-button class="tw:w-full" type="submit" variant="brand">Log in</wa-button>
+						</div>
+						<div class="tw:flex tw:gap-2 tw:justify-center tw:items-center">
+							<p>Don't have an account? </p>
+							<a class="link" href={ urlbuilder.New(routename.AuthRegisterPage).SafeURL(c) }>Sign up</a>
+						</div>
+					</form>
+				</div>
+			</div>
+		</div>
+	}
+}

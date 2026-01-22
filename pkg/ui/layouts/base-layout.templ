@@ -1,0 +1,49 @@
+package layouts
+
+type BaseLayoutParams struct {
+	Title    string
+	MetaTags templ.Component
+	JSTags   templ.Component
+	CSSTags  templ.Component
+}
+
+templ BaseLayout(p BaseLayoutParams) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<!-- meta tags -->
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			if p.MetaTags != nil {
+				@p.MetaTags
+			}
+			<!-- title -->
+			<title>
+				if p.Title != "" {
+					{ p.Title } |
+				}
+				Application 
+			</title>
+			<!-- css files -->
+			<link rel="stylesheet" href="/static/assets/main.css"/>
+		</head>
+		<body
+			class="tw:bg-background tw:text-foreground"
+			x-data="app"
+		>
+			<!-- main slot -->
+			<div>
+				{ children... }
+			</div>
+			<!-- wrappers -->
+			<div id="dialog-wrapper"></div>
+			<div id="toast-wrapper"></div>
+			<script src="/static/js/main.js" type="module"></script>
+			<!-- javascript files -->
+			if p.JSTags != nil {
+				@p.JSTags
+			}
+			<script src="/static/js/last.js" type="module"></script>
+		</body>
+	</html>
+}

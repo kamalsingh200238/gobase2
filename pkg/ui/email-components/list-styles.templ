@@ -1,0 +1,52 @@
+package emailcomponents
+
+templ UnOrderedList() {
+	<ul
+		style="
+      box-sizing: border-box;
+      color: #1d293d;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.5;
+      position: relative;
+      text-align: left;
+    "
+	>
+		{ children... }
+	</ul>
+}
+
+templ OrderedList() {
+	<ol
+		style="
+      box-sizing: border-box;
+      color: #1d293d;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.5;
+      position: relative;
+      text-align: left;
+    "
+	>
+		{ children... }
+	</ol>
+}
+
+templ ListItem() {
+	<li
+		style="
+      box-sizing: border-box;
+      color: #1d293d;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.5;
+      position: relative;
+      text-align: left;
+    "
+	>
+		{ children... }
+	</li>
+}

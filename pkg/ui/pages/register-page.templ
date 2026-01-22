@@ -1,0 +1,103 @@
+package pages
+
+import (
+	"github.com/kamalsingh200238/gobase/internal/route-name"
+	"github.com/kamalsingh200238/gobase/pkg/ui/components"
+	"github.com/kamalsingh200238/gobase/pkg/ui/layouts"
+	"github.com/kamalsingh200238/gobase/pkg/url-builder"
+	"github.com/labstack/echo/v4"
+)
+
+type RegisterFormData struct {
+	Name  string
+	Email string
+}
+
+templ RegisterPage(c echo.Context, formData RegisterFormData, errors map[string]string) {
+	@layouts.BaseLayout(layouts.BaseLayoutParams{Title: "Register"}) {
+		<div class="tw:flex tw:justify-center tw:items-center tw:p-6 tw:min-h-screen">
+			<div class="tw:w-full tw:max-w-sm">
+				<div class="tw:space-y-8">
+					<div class="tw:space-y-4 tw:text-center">
+						<div>
+							<a class="link" href="/">
+								<div class="tw:mx-auto tw:size-9">
+									@components.MainLogo()
+								</div>
+								<span class="tw:sr-only">Create an account</span>
+							</a>
+						</div>
+						<div>
+							<h1 class="tw:text-xl tw:font-medium">Create an account</h1>
+							<p class="tw:mt-2 tw:text-sm">Enter your details below to create your account</p>
+						</div>
+					</div>
+					<form
+						class="tw:space-y-6"
+						hx-post={ urlbuilder.New(routename.AuthRegister).SafeURL(c) }
+						hx-select="#register-form"
+						hx-target="#register-form"
+						hx-swap="outerHTML"
+						id="register-form"
+					>
+						<div class="tw:space-y-6">
+							<div>
+								<wa-input
+									type="text"
+									name="name"
+									label="Full Name"
+									placeholder="Full name"
+									autocomplete="name"
+									value={ formData.Name }
+									required
+								></wa-input>
+								@components.InputError(errors["Name"])
+							</div>
+							<div>
+								<wa-input
+									type="text"
+									name="email"
+									label="Email Address"
+									placeholder="email@example.com"
+									autocomplete="email"
+									value={ formData.Email }
+									required
+								></wa-input>
+								@components.InputError(errors["Email"])
+							</div>
+							<div>
+								<wa-input
+									type="password"
+									name="password"
+									label="Password"
+									placeholder="Password"
+									required
+									password-toggle
+								></wa-input>
+								@components.InputError(errors["Password"])
+							</div>
+							<div>
+								<wa-input
+									type="password"
+									name="password_confirmation"
+									label="Confirm Password"
+									placeholder="Confirm Password"
+									required
+									password-toggle
+								></wa-input>
+								@components.InputError(errors["ConfirmPassword"])
+							</div>
+							<wa-button class="tw:w-full" type="submit" variant="brand">Create account</wa-button>
+						</div>
+						<div class="tw:flex tw:gap-2 tw:justify-center tw:items-center">
+							<p>Already have an account?</p>
+							<a class="link" href={ urlbuilder.New(routename.AuthLoginPage).SafeURL(c) }>
+								Log in
+							</a>
+						</div>
+					</form>
+				</div>
+			</div>
+		</div>
+	}
+}

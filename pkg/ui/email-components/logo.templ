@@ -1,0 +1,40 @@
+package emailcomponents
+
+type LogoProps struct {
+	AppName string
+	AppURL  string
+}
+
+templ Logo(props LogoProps) {
+	<table
+		class="header"
+		align="center"
+		width="570"
+		cellpadding="0"
+		cellspacing="0"
+		role="presentation"
+	>
+		<tr>
+			<td
+				style="
+          padding: 24px 0;
+          text-align: center;
+        "
+			>
+				<a
+					href={ props.AppURL }
+					style="
+            color: #45556c;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+            font-size: 24px;
+            font-weight: bold;
+            line-height: 1.3333;
+            text-decoration: none;
+          "
+				>
+					{ props.AppName }
+				</a>
+			</td>
+		</tr>
+	</table>
+}
