@@ -1,0 +1,30 @@
+{
+  "name": "go-ace",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "tsc && vite build",
+    "format-tailwind-classes": "rustywind --write .",
+    "format": "biome format --write .",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.2.2",
+    "@tailwindcss/vite": "^4.1.12",
+    "@types/alpinejs": "^3.13.11",
+    "rustywind": "^0.24.0",
+    "tailwindcss": "^4.1.11",
+    "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "@awesome.me/webawesome": "3.0.0-beta.5",
+    "alpinejs": "^3.14.9",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "htmx.org": "^2.0.6",
+    "tailwind-merge": "^3.3.1",
+    "vite": "^7.1.4"
+  }
+}

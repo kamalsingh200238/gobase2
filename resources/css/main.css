@@ -1,0 +1,120 @@
+@layer theme, base, components, utilities;
+
+@config "../../tailwind.config.js";
+@import "tailwindcss/theme.css" layer(theme);
+@import "./custom-preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: var(--wa-color-neutral-05);
+
+  --card: var(--wa-color-neutral-95);
+  --card-foreground: var(--wa-color-neutral-05);
+
+  --popover: var(--wa-color-neutral-95);
+  --popover-foreground: var(--wa-color-neutral-05);
+
+  --primary: var(--wa-color-brand-50);
+  --primary-foreground: var(--wa-color-primary-05);
+
+  --secondary: var(--wa-color-neutral-80);
+  --secondary-foreground: var(--wa-color-neutral-20);
+
+  --muted: var(--wa-color-neutral-80);
+  --muted-foreground: var(--wa-color-neutral-20);
+
+  --accent: var(--wa-color-neutral-80);
+  --accent-foreground: var(--wa-color-neutral-20);
+
+  --destructive: var(--wa-color-danger-90);
+  --destructive-foreground: var(--wa-color-danger-20);
+
+  --success: var(--wa-color-success-90);
+  --success-foreground: var(--wa-color-success-20);
+
+  --sidebar: var(--wa-color-neutral-95);
+  --sidebar-foreground: var(--wa-color-neutral-05);
+  --sidebar-primary: var(--wa-color-priamry-50);
+  --sidebar-primary-foreground: var(--wa-color-priamry-05);
+  --sidebar-accent: var(--wa-color-neutral-10);
+  --sidebar-accent-foreground: var(--wa-color-neutral-80);
+  --sidebar-border: var(--wa-input-border-color);
+  --sidebar-ring: var(--wa-focus-ring);
+}
+
+@theme {
+  --animate-progress-bar: progress-bar 3s ease-in-out infinite;
+
+  @keyframes progress-bar {
+    100% {
+      transform: translate(500%, 0);
+    }
+  }
+
+  --font-sans: var(--wa-font-family-body);
+
+  --radius-lg: var(--wa-border-radius-l);
+  --radius-md: var(--wa-border-radius-m);
+  --radius-sm: var(--wa-border-radius-s);
+
+  --color-link: var(--wa-color-text-link);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+
+  --color-border: var(--wa-form-control-border-color);
+  --color-input: var(--wa-form-control-border-color);
+  --color-ring: var(--wa-color-focus);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer components {
+  .outline-default {
+    @variant focus-visible {
+      outline: var(--wa-focus-ring);
+      outline-offset: var(--wa-focus-ring-offset);
+    }
+  }
+
+  .link {
+    @apply tw:inline-block tw:font-medium tw:text-link tw:transition-all tw:hover:text-link/80 tw:rounded-md;
+
+    @variant focus-visible {
+      outline: var(--wa-focus-ring);
+      outline-offset: var(--wa-focus-ring-offset);
+    }
+  }
+}

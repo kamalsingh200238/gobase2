@@ -23,4 +23,35 @@ clean:
 	@echo "Cleaning binary..."
 	@rm -f tmp/main
 
-.PHONY: all build run test clean watch
+# Live reload using 'air'
+watch:
+	@echo "Watching..."
+	@air -c ./.air.toml
+
+dbmate-dump:
+	dbmate dump
+
+worker.build:
+	@echo "Building worker..."
+	@go build -o tmp/worker cmd/worker/main.go
+
+worker.run:
+	@go run cmd/worker/main.go
+
+worker.watch:
+	@echo "Watching worker..."
+	@air -c ./.air.worker.toml
+
+format:
+	@echo "formating go files"
+	@gofumpt -w .
+	@golines -m 120 -w .
+	@echo "formating sql files"
+	sqlfluff fix db/migrations/ db/queries
+	@echo "formating templ files"
+	@templ fmt .
+	@pnpm run format-tailwind-classes
+	@echo "formating css and js files"
+	pnpm run format
+
+.PHONY: all build run test clean watch docker-run docker-down itest worker.build worker.run
