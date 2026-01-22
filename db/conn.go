@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
 )
 
 type DAO struct {
@@ -43,7 +44,9 @@ func (d *DAO) WithTransaction(ctx context.Context, fn func(qtx *Queries) error) 
 
 	defer func() {
 		if p := recover(); p != nil {
-			tx.Rollback(ctx)
+			if err := tx.Rollback(ctx); err != nil {
+				log.Error().Err(err).Msg("failed to rollback transaction during panic")
+			}
 			panic(p)
 		}
 	}()
