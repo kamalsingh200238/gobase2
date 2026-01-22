@@ -15,7 +15,7 @@ This repository is a Go-based web application using Templ for server-side render
 ### Frontend (Assets)
 - **Build Assets:** `pnpm run build` (runs `tsc && vite build`)
 - **Dev Mode:** `pnpm run dev` (Vite watch)
-- **Lint & Format:** `pnpm run format` (Biome), `pnpm run lint` (ESLint), `pnpm run format-tailwind-classes`
+- **Lint & Format:** `pnpm run format` (Prettier), `pnpm run lint` (ESLint), `pnpm run format-tailwind-classes`
 
 ### Infrastructure & Dev
 - **Docker Deps:** `make docker-run` (starts DB, Redis, etc.)
@@ -48,7 +48,7 @@ This repository is a Go-based web application using Templ for server-side render
 - **JavaScript/TypeScript:**
   - Located in `resources/js/`.
   - Use strict TypeScript.
-  - Prefer `biome` for formatting/linting over Prettier.
+  - Prefer `prettier` and `eslint` for formatting/linting.
 - **Styling:**
   - Use Tailwind CSS utility classes.
   - Sort classes using `rustywind` (via `make format`).
