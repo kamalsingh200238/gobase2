@@ -1,0 +1,54 @@
+package auth
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/kamalsingh200238/gobase/db"
+	"github.com/labstack/echo/v4"
+)
+
+const (
+	rememberTokenCookieName = "remember_token"
+	rememberTokenDuration   = 30 * 24 * time.Hour // 30 days
+)
+
+// IssueRememberToken generates and stores a new remember token for the user.
+func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error {
+	rawToken, err := GenerateRandomToken()
+	if err != nil {
+		return fmt.Errorf("failed to generate random token: %w", err)
+	}
+
+	tokenHash := HashToken(rawToken)
+	expiresAt := time.Now().Add(rememberTokenDuration)
+
+	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+		_, err := qtx.CreateRememberToken(c.Request().Context(), db.CreateRememberTokenParams{
+			TokenHash: tokenHash,
+			UserID:    userID,
+			ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to store remember token: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	c.SetCookie(&http.Cookie{
+		Name:     rememberTokenCookieName,
+		Value:    rawToken,
+		Expires:  expiresAt,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+		Path:     "/",
+	})
+
+	return nil
+}

@@ -110,6 +110,13 @@ func (a *AuthService) Register(c echo.Context) error {
 			return fmt.Errorf("failed to regenerate session: %w", err)
 		}
 
+		// Handle Remember Me
+		if req.RememberMe {
+			if err := a.IssueRememberToken(c, user.ID); err != nil {
+				return fmt.Errorf("failed to issue remember token: %w", err)
+			}
+		}
+
 		// TODO: ADD VERIFY EMAIL LINK
 		err = a.eventPublisher.PublishUserRegistered(user.ID, user.Email, user.FullName, "")
 		if err != nil {
