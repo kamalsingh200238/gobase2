@@ -1,4 +1,4 @@
-\restrict qbejwpd18BuFraFUhEjC6Y6x9uRzqFB0XMrJR6dqApa0nSkWCS8iFcfI1uE6P67
+\restrict zeSdmkDFf1UrQ1xA4ZE4UdaSRoCFqgMb9Qp9WLi6sSSCCDmLUTtcz0IDNuDj3j6
 
 -- Dumped from database version 17.6 (Debian 17.6-2.pgdg13+1)
 -- Dumped by pg_dump version 17.7 (Homebrew)
@@ -86,6 +86,20 @@ CREATE TABLE public.password_reset_tokens (
 
 
 --
+-- Name: remember_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.remember_tokens (
+    id uuid DEFAULT public.generate_uuid_v7() NOT NULL,
+    user_id uuid NOT NULL,
+    token_hash text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone
+);
+
+
+--
 -- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -133,6 +147,22 @@ ALTER TABLE ONLY public.password_reset_tokens
 
 
 --
+-- Name: remember_tokens remember_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.remember_tokens
+    ADD CONSTRAINT remember_tokens_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: remember_tokens remember_tokens_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.remember_tokens
+    ADD CONSTRAINT remember_tokens_token_hash_key UNIQUE (token_hash);
+
+
+--
 -- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -162,6 +192,20 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_remember_tokens_token_hash; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_remember_tokens_token_hash ON public.remember_tokens USING btree (token_hash);
+
+
+--
+-- Name: idx_remember_tokens_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_remember_tokens_user_id ON public.remember_tokens USING btree (user_id);
 
 
 --
@@ -201,6 +245,14 @@ ALTER TABLE ONLY public.password_reset_tokens
 
 
 --
+-- Name: remember_tokens remember_tokens_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.remember_tokens
+    ADD CONSTRAINT remember_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: sessions sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -212,7 +264,7 @@ ALTER TABLE ONLY public.sessions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict qbejwpd18BuFraFUhEjC6Y6x9uRzqFB0XMrJR6dqApa0nSkWCS8iFcfI1uE6P67
+\unrestrict zeSdmkDFf1UrQ1xA4ZE4UdaSRoCFqgMb9Qp9WLi6sSSCCDmLUTtcz0IDNuDj3j6
 
 
 --
@@ -221,4 +273,5 @@ ALTER TABLE ONLY public.sessions
 
 INSERT INTO public.schema_migrations (version) VALUES
     ('00000000000000'),
-    ('00000000000001');
+    ('00000000000001'),
+    ('20260122231902');
