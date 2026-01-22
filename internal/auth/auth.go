@@ -11,6 +11,8 @@ import (
 	"github.com/kamalsingh200238/gobase/pkg/event"
 )
 
+// AuthService handles authentication related operations like registration,
+// login, password reset, and session management.
 type AuthService struct {
 	authConfig     cfg.AuthConfig
 	db             *db.DAO
@@ -25,6 +27,8 @@ var (
 	ErrUserNotFound               = errors.New("user not found")
 )
 
+// NewAuthService creates a new instance of AuthService.
+// It initializes the session manager and returns an error if session configuration is invalid.
 func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Publisher) (*AuthService, error) {
 	sessionManager, err := session.NewSessionManager(
 		config.SessionCookieName,

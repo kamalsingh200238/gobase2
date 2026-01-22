@@ -1,4 +1,5 @@
-// Package session manages session related code
+// Package session manages session related code including creation,
+// retrieval, storage, and cookie management.
 package session
 
 import (
@@ -18,13 +19,15 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// SessionManager handles session lifecycle and persistence.
 type SessionManager struct {
 	db                *db.DAO
 	sessionCookieName string
 	sessionDuration   time.Duration
-	sessionEnryptKey  string
+	sessionEnryptKey  string // TODO: Implement session encryption
 }
 
+// Session represents a user session.
 type Session struct {
 	ID           string
 	IPAddress    *string
@@ -35,12 +38,14 @@ type Session struct {
 	ExpiresAt    time.Time
 }
 
+// Payload holds session data including CSRF token and flash messages (toasts).
 type Payload struct {
 	CSRF   string
 	Data   map[string]any
 	Toasts map[string]toast.Toast
 }
 
+// NewSessionManager creates a new SessionManager.
 func NewSessionManager(cookieName string, db *db.DAO, sessionDuration int, sessionEncryptKey string) (*SessionManager, error) {
 	return &SessionManager{
 		db:                db,

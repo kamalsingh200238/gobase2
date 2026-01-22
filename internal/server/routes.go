@@ -13,12 +13,15 @@ func (s *Server) registerRoutes() error {
 
 	s.e.Static("/static", "dist")
 
-	auth, _ := auth.NewAuthService(s.config.AuthCfg, s.db, s.eventPublisher)
+	authService, err := auth.NewAuthService(s.config.AuthCfg, s.db, s.eventPublisher)
+	if err != nil {
+		return fmt.Errorf("failed to initialize auth service: %w", err)
+	}
 
 	s.e.Logger.Info("check")
 
-	s.e.GET("/auth/register", auth.ShowRegisterPage).Name = routename.AuthRegisterPage
-	// s.e.POST("/auth/register", auth.RegisterUser).Name = "auth.register"
+	s.e.GET("/auth/register", authService.ShowRegisterPage).Name = routename.AuthRegisterPage
+	// s.e.POST("/auth/register", authService.RegisterUser).Name = "auth.register"
 
 	addr := fmt.Sprintf("%s:%d", s.config.ServerCfg.Host, s.config.ServerCfg.Port)
 	return s.e.Start(addr)

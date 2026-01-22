@@ -28,7 +28,7 @@ func main() {
 
 	dao, err := db.NewDB(config.DatabaseCfg.DBURL)
 	if err != nil {
-		log.Error().Err(err).Msg("cannot connect to datbase")
+		log.Error().Err(err).Msg("cannot connect to database")
 		return
 	}
 	defer dao.Close()
@@ -36,7 +36,11 @@ func main() {
 	queueClient := asynq.NewClient(
 		asynq.RedisClientOpt{Addr: fmt.Sprintf("%s:%d", config.RedisCfg.Host, config.RedisCfg.Port)},
 	)
-	defer queueClient.Close()
+	defer func() {
+		if err := queueClient.Close(); err != nil {
+			log.Error().Err(err).Msg("failed to close queue client")
+		}
+	}()
 	publisher := event.NewPublisher(queueClient)
 
 	apiServer := server.NewServer(config, dao, publisher)
@@ -67,13 +71,11 @@ func main() {
 		}
 	}()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case err := <-errCh:
-			log.Error().Err(err).Msg("server encountered an error")
-			return
-		}
+	select {
+	case <-ctx.Done():
+		return
+	case err := <-errCh:
+		log.Error().Err(err).Msg("server encountered an error")
+		return
 	}
 }
