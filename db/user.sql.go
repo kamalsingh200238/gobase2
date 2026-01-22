@@ -36,16 +36,16 @@ func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswo
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO
-users (id, name, email, password_hash)
+users (id, full_name, email, password_hash)
 VALUES
 ($1, $2, $3, $4)
 RETURNING
-    id, name, email, password_hash, email_verified_at, created_at, updated_at
+    id, full_name, email, password_hash, email_verified_at, created_at, updated_at
 `
 
 type CreateUserParams struct {
 	ID           uuid.UUID
-	Name         string
+	FullName     string
 	Email        string
 	PasswordHash string
 }
@@ -53,14 +53,14 @@ type CreateUserParams struct {
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
 	row := q.db.QueryRow(ctx, createUser,
 		arg.ID,
-		arg.Name,
+		arg.FullName,
 		arg.Email,
 		arg.PasswordHash,
 	)
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Name,
+		&i.FullName,
 		&i.Email,
 		&i.PasswordHash,
 		&i.EmailVerifiedAt,
@@ -82,7 +82,7 @@ func (q *Queries) DeletePasswordResetToken(ctx context.Context, tokenHash string
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, name, email, password_hash, email_verified_at, created_at, updated_at
+SELECT id, full_name, email, password_hash, email_verified_at, created_at, updated_at
 FROM users
 WHERE email = $1
 `
@@ -92,7 +92,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Name,
+		&i.FullName,
 		&i.Email,
 		&i.PasswordHash,
 		&i.EmailVerifiedAt,
@@ -103,7 +103,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, password_hash, email_verified_at, created_at, updated_at
+SELECT id, full_name, email, password_hash, email_verified_at, created_at, updated_at
 FROM
     users
 WHERE
@@ -115,7 +115,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Name,
+		&i.FullName,
 		&i.Email,
 		&i.PasswordHash,
 		&i.EmailVerifiedAt,
@@ -126,7 +126,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 const getUserByPasswordResetToken = `-- name: GetUserByPasswordResetToken :one
-SELECT u.id, u.name, u.email, u.password_hash, u.email_verified_at, u.created_at, u.updated_at
+SELECT u.id, u.full_name, u.email, u.password_hash, u.email_verified_at, u.created_at, u.updated_at
 FROM
     users AS u
 INNER JOIN password_reset_tokens AS prt ON u.id = prt.user_id
@@ -140,7 +140,7 @@ func (q *Queries) GetUserByPasswordResetToken(ctx context.Context, tokenHash str
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Name,
+		&i.FullName,
 		&i.Email,
 		&i.PasswordHash,
 		&i.EmailVerifiedAt,
@@ -158,7 +158,7 @@ SET
 WHERE
     id = $2
 RETURNING
-    id, name, email, password_hash, email_verified_at, created_at, updated_at
+    id, full_name, email, password_hash, email_verified_at, created_at, updated_at
 `
 
 type UpdateUserPasswordParams struct {
@@ -171,7 +171,7 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Name,
+		&i.FullName,
 		&i.Email,
 		&i.PasswordHash,
 		&i.EmailVerifiedAt,

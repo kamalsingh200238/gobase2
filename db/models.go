@@ -28,7 +28,7 @@ type Session struct {
 
 type User struct {
 	ID              uuid.UUID
-	Name            string
+	FullName        string
 	Email           string
 	PasswordHash    string
 	EmailVerifiedAt *time.Time

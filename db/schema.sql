@@ -1,7 +1,7 @@
-\restrict k7a2hDs8zkClNmrU9nBwVKTdUuZYndkgihRRNGeQEoab3lwac7MjplCNse7Tj69
+\restrict qbejwpd18BuFraFUhEjC6Y6x9uRzqFB0XMrJR6dqApa0nSkWCS8iFcfI1uE6P67
 
 -- Dumped from database version 17.6 (Debian 17.6-2.pgdg13+1)
--- Dumped by pg_dump version 17.6 (Homebrew)
+-- Dumped by pg_dump version 17.7 (Homebrew)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -95,15 +95,30 @@ CREATE TABLE public.schema_migrations (
 
 
 --
+-- Name: sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.sessions (
+    id text NOT NULL,
+    user_id uuid NOT NULL,
+    ip_address text,
+    user_agent text,
+    payload text NOT NULL,
+    last_activity timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: users; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.users (
     id uuid DEFAULT public.generate_uuid_v7() NOT NULL,
-    name text NOT NULL,
+    full_name text NOT NULL,
     email text NOT NULL,
     password_hash text NOT NULL,
-    remember_token text,
+    email_verified_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -126,6 +141,14 @@ ALTER TABLE ONLY public.schema_migrations
 
 
 --
+-- Name: sessions sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sessions
+    ADD CONSTRAINT sessions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: users users_email_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -142,6 +165,20 @@ ALTER TABLE ONLY public.users
 
 
 --
+-- Name: idx_sessions_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_sessions_id ON public.sessions USING btree (id);
+
+
+--
+-- Name: idx_sessions_users; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_sessions_users ON public.sessions USING btree (user_id);
+
+
+--
 -- Name: idx_users_email; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -155,20 +192,6 @@ CREATE UNIQUE INDEX idx_users_email ON public.users USING btree (email);
 CREATE UNIQUE INDEX idx_users_id ON public.users USING btree (id);
 
 
-CREATE TABLE public.sessions (
-    id text PRIMARY KEY,
-    user_id uuid NOT NULL REFERENCES public.users (id) ON DELETE CASCADE,
-    ip_address text,
-    user_agent text,
-    payload text NOT NULL,
-    last_activity timestamp with time zone NOT NULL,
-    expires_at timestamp with time zone NOT NULL
-);
-
-CREATE UNIQUE INDEX idx_sessions_id ON public.sessions USING btree (id);
-CREATE UNIQUE INDEX idx_sessions_users ON public.sessions USING btree (user_id);
-
-
 --
 -- Name: password_reset_tokens password_reset_tokens_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
@@ -178,10 +201,18 @@ ALTER TABLE ONLY public.password_reset_tokens
 
 
 --
+-- Name: sessions sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sessions
+    ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
 -- PostgreSQL database dump complete
 --
 
-\unrestrict k7a2hDs8zkClNmrU9nBwVKTdUuZYndkgihRRNGeQEoab3lwac7MjplCNse7Tj69
+\unrestrict qbejwpd18BuFraFUhEjC6Y6x9uRzqFB0XMrJR6dqApa0nSkWCS8iFcfI1uE6P67
 
 
 --

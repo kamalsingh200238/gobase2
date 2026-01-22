@@ -14,9 +14,9 @@ import (
 
 const createSession = `-- name: CreateSession :one
 INSERT INTO
-    sessions (id, user_id, ip_address, user_agent, payload, last_activity, expires_at)
+sessions (id, user_id, ip_address, user_agent, payload, last_activity, expires_at)
 VALUES
-    ($1, $2, $3, $4, $5, $6, $7)
+($1, $2, $3, $4, $5, $6, $7)
 RETURNING
     id, user_id, ip_address, user_agent, payload, last_activity, expires_at
 `
@@ -66,13 +66,12 @@ func (q *Queries) DeleteSessionByID(ctx context.Context, id string) error {
 }
 
 const getSessionByID = `-- name: GetSessionByID :one
-SELECT
-    id, user_id, ip_address, user_agent, payload, last_activity, expires_at
+SELECT id, user_id, ip_address, user_agent, payload, last_activity, expires_at
 FROM
     sessions
 WHERE
     id = $1
-    AND expires_at > NOW()
+    AND expires_at > now()
 `
 
 func (q *Queries) GetSessionByID(ctx context.Context, id string) (Session, error) {
