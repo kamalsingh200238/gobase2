@@ -41,14 +41,12 @@ func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Pu
 		return nil, fmt.Errorf("failed to create session manager: %w", err)
 	}
 
-	authService := &AuthService{
+	return &AuthService{
 		authConfig:     config,
 		db:             db,
 		eventPublisher: eventsPublisher,
 		sessionManager: sessionManager,
-	}
-
-	return authService, nil
+	}, nil
 }
 
 // SessionMiddleware wraps the session manager's middleware to be used by Echo.
