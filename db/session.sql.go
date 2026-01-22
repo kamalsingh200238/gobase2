@@ -14,11 +14,11 @@ import (
 
 const createSession = `-- name: CreateSession :one
 INSERT INTO
-sessions (id, user_id, ip_address, user_agent, payload, last_activity)
+    sessions (id, user_id, ip_address, user_agent, payload, last_activity, expires_at)
 VALUES
-($1, $2, $3, $4, $5, $6)
+    ($1, $2, $3, $4, $5, $6, $7)
 RETURNING
-    id, user_id, ip_address, user_agent, payload, last_activity
+    id, user_id, ip_address, user_agent, payload, last_activity, expires_at
 `
 
 type CreateSessionParams struct {
@@ -28,6 +28,7 @@ type CreateSessionParams struct {
 	UserAgent    *string
 	Payload      string
 	LastActivity time.Time
+	ExpiresAt    time.Time
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error) {
@@ -38,6 +39,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		arg.UserAgent,
 		arg.Payload,
 		arg.LastActivity,
+		arg.ExpiresAt,
 	)
 	var i Session
 	err := row.Scan(
@@ -47,13 +49,15 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		&i.UserAgent,
 		&i.Payload,
 		&i.LastActivity,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
 
 const deleteSessionByID = `-- name: DeleteSessionByID :exec
 DELETE FROM sessions
-WHERE id = $1
+WHERE
+    id = $1
 `
 
 func (q *Queries) DeleteSessionByID(ctx context.Context, id string) error {
@@ -62,11 +66,13 @@ func (q *Queries) DeleteSessionByID(ctx context.Context, id string) error {
 }
 
 const getSessionByID = `-- name: GetSessionByID :one
-SELECT id, user_id, ip_address, user_agent, payload, last_activity
+SELECT
+    id, user_id, ip_address, user_agent, payload, last_activity, expires_at
 FROM
     sessions
 WHERE
     id = $1
+    AND expires_at > NOW()
 `
 
 func (q *Queries) GetSessionByID(ctx context.Context, id string) (Session, error) {
@@ -79,6 +85,7 @@ func (q *Queries) GetSessionByID(ctx context.Context, id string) (Session, error
 		&i.UserAgent,
 		&i.Payload,
 		&i.LastActivity,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -87,21 +94,28 @@ const updateSession = `-- name: UpdateSession :one
 UPDATE sessions
 SET
     payload = $1,
-    last_activity = $2
+    last_activity = $2,
+    expires_at = $3
 WHERE
-    id = $3
+    id = $4
 RETURNING
-    id, user_id, ip_address, user_agent, payload, last_activity
+    id, user_id, ip_address, user_agent, payload, last_activity, expires_at
 `
 
 type UpdateSessionParams struct {
 	Payload      string
 	LastActivity time.Time
+	ExpiresAt    time.Time
 	ID           string
 }
 
 func (q *Queries) UpdateSession(ctx context.Context, arg UpdateSessionParams) (Session, error) {
-	row := q.db.QueryRow(ctx, updateSession, arg.Payload, arg.LastActivity, arg.ID)
+	row := q.db.QueryRow(ctx, updateSession,
+		arg.Payload,
+		arg.LastActivity,
+		arg.ExpiresAt,
+		arg.ID,
+	)
 	var i Session
 	err := row.Scan(
 		&i.ID,
@@ -110,6 +124,7 @@ func (q *Queries) UpdateSession(ctx context.Context, arg UpdateSessionParams) (S
 		&i.UserAgent,
 		&i.Payload,
 		&i.LastActivity,
+		&i.ExpiresAt,
 	)
 	return i, err
 }

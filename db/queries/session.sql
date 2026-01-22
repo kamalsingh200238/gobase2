@@ -11,18 +11,21 @@ SELECT *
 FROM
     sessions
 WHERE
-    id = $1;
+    id = $1
+    AND expires_at > now();
 
 -- name: UpdateSession :one
 UPDATE sessions
 SET
     payload = $1,
-    last_activity = $2
+    last_activity = $2,
+    expires_at = $3
 WHERE
-    id = $3
+    id = $4
 RETURNING
     *;
 
 -- name: DeleteSessionByID :exec
 DELETE FROM sessions
-WHERE id = $1;
+WHERE
+    id = $1;

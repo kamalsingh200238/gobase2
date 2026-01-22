@@ -167,6 +167,8 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 	}
 
 	session.LastActivity = time.Now()
+	// Calculate expiry based on session duration
+	expiresAt := session.LastActivity.Add(sm.sessionDuration)
 
 	jsonData, err := json.Marshal(session.Payload)
 	if err != nil {
@@ -187,6 +189,7 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 					UserAgent:    session.UserAgent,
 					Payload:      encodedPayload,
 					LastActivity: session.LastActivity,
+					ExpiresAt:    expiresAt,
 				}
 
 				_, err := qtx.CreateSession(c.Request().Context(), params)
@@ -203,6 +206,7 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 			ID:           session.ID,
 			Payload:      encodedPayload,
 			LastActivity: session.LastActivity,
+			ExpiresAt:    expiresAt,
 		}
 
 		_, err = qtx.UpdateSession(c.Request().Context(), params)

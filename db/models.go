@@ -23,6 +23,7 @@ type Session struct {
 	UserAgent    *string
 	Payload      string
 	LastActivity time.Time
+	ExpiresAt    time.Time
 }
 
 type User struct {
