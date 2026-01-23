@@ -35,7 +35,20 @@ func (r registerUserReq) Messages() map[string]string {
 }
 
 func (a *AuthService) ShowRegisterPage(c echo.Context) error {
-	return response.Render(c, http.StatusOK, pages.RegisterPage(c, pages.RegisterFormData{}, map[string]string{}, ""))
+	sess, err := a.sessionManager.GetSession(c)
+	if err != nil {
+		log.Error().Err(err).Msg("failed to get session")
+		return response.InternalServerError(c)
+	}
+	if sess == nil {
+		log.Error().Msg("register page requires a session")
+		return response.InternalServerError(c)
+	}
+	return response.Render(
+		c,
+		http.StatusOK,
+		pages.RegisterPage(c, pages.RegisterFormData{}, map[string]string{}, sess.Payload.CSRF),
+	)
 }
 
 // Register handles user registration.
@@ -49,11 +62,17 @@ func (a *AuthService) Register(c echo.Context) error {
 	}
 
 	// Get session to retrieve CSRF token for re-rendering if needed
-	sess, _ := a.sessionManager.GetSession(c)
-	csrfToken := ""
-	if sess != nil {
-		csrfToken = sess.Payload.CSRF
+	sess, err := a.sessionManager.GetSession(c)
+	if err != nil {
+		return fmt.Errorf("failed to get session: %w", err)
 	}
+	if sess == nil {
+		return fmt.Errorf("registration requires a session")
+	}
+	if sess.Payload.CSRF == "" {
+		return fmt.Errorf("registration requires a CSRF token")
+	}
+	csrfToken := sess.Payload.CSRF
 
 	v := validate.Struct(req)
 	if !v.Validate() {
