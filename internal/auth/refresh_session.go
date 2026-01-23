@@ -12,7 +12,7 @@ import (
 // RefreshSessionFromRememberToken attempts to re-authenticate a user using a valid remember token.
 // It implements token rotation (security best practice).
 func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
-	cookie, err := c.Cookie(rememberTokenCookieName)
+	cookie, err := c.Cookie(a.authConfig.RememberCookieName)
 	if err != nil {
 		return nil // No remember token, treat as guest
 	}
@@ -74,7 +74,7 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 
 		// 4. Send New Remember Cookie
 		c.SetCookie(&http.Cookie{
-			Name:     rememberTokenCookieName,
+			Name:     a.authConfig.RememberCookieName,
 			Value:    newRawToken,
 			Expires:  newExpiresAt,
 			HttpOnly: true,
@@ -85,7 +85,6 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 
 		return nil
 	})
-
 	if err != nil {
 		// Log internal error but don't crash request, just fail auth
 		// log.Error().Err(err).Msg("failed to refresh session from remember token")
@@ -111,7 +110,7 @@ func (a *AuthService) ClearAuthCookies(c echo.Context) {
 
 	// Clear Remember Token Cookie
 	c.SetCookie(&http.Cookie{
-		Name:     rememberTokenCookieName,
+		Name:     a.authConfig.RememberCookieName,
 		Value:    "",
 		Expires:  time.Unix(0, 0),
 		Path:     "/",

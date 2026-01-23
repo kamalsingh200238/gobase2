@@ -17,6 +17,8 @@ type AuthConfig struct {
 	SessionCookieName    string `env:"SESSION_COOKIE_NAME,required"`
 	SessionDuration      int    `env:"SESSION_COOKIE_DURATION,required"`
 	SessionEncryptionKey string `env:"SESSION_ENCRYPTION_KEY,required"`
+	RememberCookieName   string `env:"REMEMBER_COOKIE_NAME,required"`
+	RememberDuration     int    `env:"REMEMBER_COOKIE_DURATION,required"`
 }
 
 type RedisConfig struct {

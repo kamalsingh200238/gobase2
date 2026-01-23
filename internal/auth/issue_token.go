@@ -10,11 +10,6 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-const (
-	rememberTokenCookieName = "remember_token"
-	rememberTokenDuration   = 30 * 24 * time.Hour // 30 days
-)
-
 // IssueRememberToken generates and stores a new remember token for the user.
 func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error {
 	rawToken, err := GenerateRandomToken()
@@ -23,7 +18,7 @@ func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error
 	}
 
 	tokenHash := HashToken(rawToken)
-	expiresAt := time.Now().Add(rememberTokenDuration)
+	expiresAt := time.Now().Add(time.Duration(a.authConfig.RememberDuration) * time.Second)
 
 	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
 		_, err := qtx.CreateRememberToken(c.Request().Context(), db.CreateRememberTokenParams{
@@ -41,7 +36,7 @@ func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error
 	}
 
 	c.SetCookie(&http.Cookie{
-		Name:     rememberTokenCookieName,
+		Name:     a.authConfig.RememberCookieName,
 		Value:    rawToken,
 		Expires:  expiresAt,
 		HttpOnly: true,

@@ -8,8 +8,9 @@ RETURNING *;
 
 -- name: GetRememberTokenByHash :one
 SELECT * FROM remember_tokens
-WHERE token_hash = $1
-AND expires_at > NOW();
+WHERE
+    token_hash = $1
+    AND expires_at > now();
 
 -- name: DeleteRememberToken :exec
 DELETE FROM remember_tokens
