@@ -63,8 +63,9 @@ func (q *Queries) DeleteRememberToken(ctx context.Context, id uuid.UUID) error {
 
 const getRememberTokenByHash = `-- name: GetRememberTokenByHash :one
 SELECT id, user_id, token_hash, expires_at, created_at, last_used_at FROM remember_tokens
-WHERE token_hash = $1
-AND expires_at > NOW()
+WHERE
+    token_hash = $1
+    AND expires_at > now()
 `
 
 func (q *Queries) GetRememberTokenByHash(ctx context.Context, tokenHash string) (RememberToken, error) {

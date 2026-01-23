@@ -23,7 +23,7 @@ RETURNING
 
 type CreateSessionParams struct {
 	ID           string
-	UserID       uuid.UUID
+	UserID       *uuid.UUID
 	IpAddress    *string
 	UserAgent    *string
 	Payload      string

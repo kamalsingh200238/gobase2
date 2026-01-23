@@ -14,7 +14,7 @@ CREATE UNIQUE INDEX idx_users_email ON users (email);
 
 CREATE TABLE sessions (
     id text PRIMARY KEY,
-    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    user_id uuid REFERENCES users (id) ON DELETE CASCADE,
     ip_address text,
     user_agent text,
     payload text NOT NULL,
@@ -33,4 +33,5 @@ CREATE TABLE password_reset_tokens (
 
 -- migrate:down
 DROP TABLE IF EXISTS password_reset_tokens;
+DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS users;

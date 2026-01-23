@@ -27,7 +27,7 @@ type RememberToken struct {
 
 type Session struct {
 	ID           string
-	UserID       uuid.UUID
+	UserID       *uuid.UUID
 	IpAddress    *string
 	UserAgent    *string
 	Payload      string
