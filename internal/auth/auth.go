@@ -59,7 +59,7 @@ func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc 
 			sess, _ := a.sessionManager.GetSession(c)
 
 			// 2. If NO session (expired or missing), try to refresh via Remember Token
-			if sess == nil {
+			if sess == nil || sess.UserID == nil {
 				if err := a.RefreshSessionFromRememberToken(c); err != nil {
 					// Refresh failed (invalid/stolen token) -> Clean up was already done in RefreshSession
 					// Just continue as guest

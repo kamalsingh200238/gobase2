@@ -34,7 +34,7 @@ type Session struct {
 	LastActivity time.Time
 	Payload      Payload
 	UserAgent    *string
-	UserID       uuid.UUID
+	UserID       *uuid.UUID
 	ExpiresAt    time.Time
 }
 
@@ -94,9 +94,10 @@ func (sm *SessionManager) NewSession(c echo.Context, user *db.User) (*Session, e
 
 	realIP := c.RealIP()
 	userAgent := c.Request().UserAgent()
-	var userID uuid.UUID
+	var userID *uuid.UUID
 	if user != nil {
-		userID = user.ID
+		uid := user.ID
+		userID = &uid
 	}
 
 	return &Session{
@@ -150,6 +151,7 @@ func (sm *SessionManager) GetSession(c echo.Context) (*Session, error) {
 		Payload:      payload,
 		UserAgent:    sessionFromDB.UserAgent,
 		UserID:       sessionFromDB.UserID,
+		ExpiresAt:    sessionFromDB.ExpiresAt,
 	}
 
 	c.Set("session", session)
@@ -169,6 +171,7 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 	session.LastActivity = time.Now()
 	// Calculate expiry based on session duration
 	expiresAt := session.LastActivity.Add(sm.sessionDuration)
+	session.ExpiresAt = expiresAt
 
 	jsonData, err := json.Marshal(session.Payload)
 	if err != nil {
@@ -224,7 +227,12 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 
 	c.Set("session", session)
 
-	log.Info().Str("user_id", session.UserID.String()).Msg("user session stored")
+	if session.UserID != nil {
+		log.Info().Str("user_id", session.UserID.String()).Str("session_id", session.ID).Msg("user session stored")
+		return nil
+	}
+
+	log.Info().Str("session_id", session.ID).Msg("guest session stored")
 
 	return nil
 }
