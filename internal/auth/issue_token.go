@@ -13,14 +13,28 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// IssueRememberToken generates and stores a new remember token for the user.
+// generateRandomToken creates a cryptographically secure random string (32 bytes / 64 hex chars).
+func generateRandomToken() (string, error) {
+	bytes := make([]byte, 32)
+	if _, err := rand.Read(bytes); err != nil {
+		return "", fmt.Errorf("failed to generate random bytes: %w", err)
+	}
+	return hex.EncodeToString(bytes), nil
+}
+
+// hashToken returns the SHA256 hash of the input token.
+func hashToken(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
+}
+
 func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error {
-	rawToken, err := GenerateRandomToken()
+	rawToken, err := generateRandomToken()
 	if err != nil {
 		return fmt.Errorf("failed to generate random token: %w", err)
 	}
 
-	tokenHash := HashToken(rawToken)
+	tokenHash := hashToken(rawToken)
 	expiresAt := time.Now().Add(time.Duration(a.authConfig.RememberDuration) * time.Second)
 
 	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
@@ -49,19 +63,4 @@ func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error
 	})
 
 	return nil
-}
-
-// GenerateRandomToken creates a cryptographically secure random string (32 bytes / 64 hex chars).
-func GenerateRandomToken() (string, error) {
-	bytes := make([]byte, 32)
-	if _, err := rand.Read(bytes); err != nil {
-		return "", fmt.Errorf("failed to generate random bytes: %w", err)
-	}
-	return hex.EncodeToString(bytes), nil
-}
-
-// HashToken returns the SHA256 hash of the input token.
-func HashToken(token string) string {
-	hash := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(hash[:])
 }

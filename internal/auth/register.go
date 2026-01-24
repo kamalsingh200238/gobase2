@@ -2,7 +2,6 @@ package auth
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -10,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
 	"github.com/kamalsingh200238/gobase/internal/response"
+	routename "github.com/kamalsingh200238/gobase/internal/route-name"
 	"github.com/kamalsingh200238/gobase/internal/validation"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
 	"github.com/labstack/echo/v4"
@@ -41,7 +41,7 @@ func (a *AuthService) ShowRegisterPage(c echo.Context) error {
 		return response.InternalServerError(c)
 	}
 	if sess == nil {
-		log.Error().Msg("register page requires a session")
+		log.Error().Msg("found a nil session")
 		return response.InternalServerError(c)
 	}
 	return response.Render(
@@ -57,22 +57,20 @@ func (a *AuthService) ShowRegisterPage(c echo.Context) error {
 func (a *AuthService) Register(c echo.Context) error {
 	var req registerUserReq
 	if err := c.Bind(&req); err != nil {
-		log.Err(err).Msg("error in reading form data from request")
-		return echo.ErrInternalServerError
+		log.Err(err).Msg("failed to read form data from request")
+		return response.InternalServerError(c)
 	}
 
 	// Get session to retrieve CSRF token for re-rendering if needed
 	sess, err := a.sessionManager.GetSession(c)
 	if err != nil {
-		return fmt.Errorf("failed to get session: %w", err)
+		log.Err(err).Msg("failed to get session")
+		return response.InternalServerError(c)
 	}
 	if sess == nil {
-		return fmt.Errorf("registration requires a session")
+		log.Error().Msg("found a nil session")
+		return response.InternalServerError(c)
 	}
-	if sess.Payload.CSRF == "" {
-		return fmt.Errorf("registration requires a CSRF token")
-	}
-	csrfToken := sess.Payload.CSRF
 
 	v := validate.Struct(req)
 	if !v.Validate() {
@@ -80,7 +78,7 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, csrfToken),
+			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, sess.Payload.CSRF),
 		)
 	}
 
@@ -91,14 +89,15 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, csrfToken),
+			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, sess.Payload.CSRF),
 		)
 	}
 
 	// Generate hash before transaction to prevent timing attacks
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		return fmt.Errorf("failed to hash password: %w", err)
+		log.Err(err).Msg("failed to hash password")
+		return response.InternalServerError(c)
 	}
 
 	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
@@ -106,13 +105,14 @@ func (a *AuthService) Register(c echo.Context) error {
 		if err == nil {
 			return ErrEmailTaken
 		}
+
 		if !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("error in checking for existing user: %w", err)
+			return err
 		}
 
 		id, err := uuid.NewV7()
 		if err != nil {
-			return fmt.Errorf("failed to generate uuid v7: %w", err)
+			return err
 		}
 
 		user, err := qtx.CreateUser(c.Request().Context(), db.CreateUserParams{
@@ -122,31 +122,45 @@ func (a *AuthService) Register(c echo.Context) error {
 			PasswordHash: string(hashedPassword),
 		})
 		if err != nil {
-			return fmt.Errorf("failed to create user: %w", err)
+			return err
 		}
 
 		if err = a.sessionManager.RegenerateSession(c, &user); err != nil {
-			return fmt.Errorf("failed to regenerate session: %w", err)
+			return err
 		}
 
 		// Handle Remember Me
 		if req.RememberMe {
 			if err := a.IssueRememberToken(c, user.ID); err != nil {
-				return fmt.Errorf("failed to issue remember token: %w", err)
+				return err
 			}
 		}
 
 		// TODO: ADD VERIFY EMAIL LINK
 		err = a.eventPublisher.PublishUserRegistered(user.ID, user.Email, user.FullName, "")
 		if err != nil {
-			return fmt.Errorf("failed to publish user registered event in queue: %w", err)
+			return err
 		}
 
 		return nil
 	})
 	if err != nil {
-		return err
+		if errors.Is(err, ErrEmailTaken) {
+			return response.Render(
+				c,
+				http.StatusBadRequest,
+				pages.RegisterPage(
+					c,
+					pages.RegisterFormData{FullName: req.FullName, Email: req.Email},
+					map[string]string{"Email": "Email is already taken"},
+					sess.Payload.CSRF,
+				),
+			)
+		}
+
+		log.Err(err).Msg("failed to register user")
+		return response.InternalServerError(c)
 	}
 
-	return nil
+	return response.Redirect(c, c.Echo().Reverse(routename.HomePage))
 }

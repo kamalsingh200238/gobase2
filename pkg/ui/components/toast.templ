@@ -1,0 +1,29 @@
+package components
+
+templ Toast(message string, variant string) {
+	<div
+		x-data="{ show: true }"
+		x-show="show"
+		x-init="setTimeout(() => show = false, 5000)"
+		x-transition:enter="tw:transition tw:ease-out tw:duration-300"
+		x-transition:enter-start="tw:opacity-0 tw:transform tw:translate-x-full"
+		x-transition:enter-end="tw:opacity-100 tw:transform tw:translate-x-0"
+		x-transition:leave="tw:transition tw:ease-in tw:duration-200"
+		x-transition:leave-start="tw:opacity-100 tw:transform tw:translate-x-0"
+		x-transition:leave-end="tw:opacity-0 tw:transform tw:translate-x-full"
+		class={
+			"tw:fixed tw:top-4 tw:right-4 tw:z-50 tw:flex tw:items-center tw:gap-3 tw:rounded-lg tw:border tw:px-4 tw:py-3 tw:shadow-md",
+			templ.KV("tw:bg-destructive tw:text-destructive-foreground tw:border-destructive/20", variant == "error"),
+			templ.KV("tw:bg-success tw:text-success-foreground tw:border-success/20", variant == "success"),
+			templ.KV("tw:bg-background tw:text-foreground tw:border-border", variant == "info" || variant == ""),
+		}
+	>
+		<span>{ message }</span>
+		<button @click="show = false" class="tw:hover:opacity-75">
+			<svg xmlns="http://www.w3.org/2000/svg" class="tw:h-4 tw:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<line x1="18" y1="6" x2="6" y2="18"></line>
+				<line x1="6" y1="6" x2="18" y2="18"></line>
+			</svg>
+		</button>
+	</div>
+}

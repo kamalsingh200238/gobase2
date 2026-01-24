@@ -69,9 +69,9 @@ func (sm *SessionManager) generateRandomToken(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func (sm *SessionManager) setSessionCookie(c echo.Context, sessionID string) {
+func (sm *SessionManager) setSessionCookie(c echo.Context, sessionID string, expiresAt time.Time) {
 	c.SetCookie(&http.Cookie{
-		Expires:  time.Now().Add(sm.sessionDuration),
+		Expires:  expiresAt,
 		HttpOnly: true,
 		Name:     sm.sessionCookieName,
 		Path:     "/",
@@ -100,12 +100,16 @@ func (sm *SessionManager) NewSession(c echo.Context, user *db.User) (*Session, e
 		userID = &uid
 	}
 
+	now := time.Now()
+
 	return &Session{
-		ID:        sessionID,
-		IPAddress: &realIP,
-		Payload:   Payload{CSRF: csrfToken},
-		UserAgent: &userAgent,
-		UserID:    userID,
+		ID:           sessionID,
+		IPAddress:    &realIP,
+		Payload:      Payload{CSRF: csrfToken},
+		UserAgent:    &userAgent,
+		UserID:       userID,
+		LastActivity: now,
+		ExpiresAt:    now.Add(sm.sessionDuration),
 	}, nil
 }
 
@@ -169,9 +173,6 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 	}
 
 	session.LastActivity = time.Now()
-	// Calculate expiry based on session duration
-	expiresAt := session.LastActivity.Add(sm.sessionDuration)
-	session.ExpiresAt = expiresAt
 
 	jsonData, err := json.Marshal(session.Payload)
 	if err != nil {
@@ -192,7 +193,7 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 					UserAgent:    session.UserAgent,
 					Payload:      encodedPayload,
 					LastActivity: session.LastActivity,
-					ExpiresAt:    expiresAt,
+					ExpiresAt:    session.ExpiresAt,
 				}
 
 				_, err := qtx.CreateSession(c.Request().Context(), params)
@@ -209,7 +210,7 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 			ID:           session.ID,
 			Payload:      encodedPayload,
 			LastActivity: session.LastActivity,
-			ExpiresAt:    expiresAt,
+			ExpiresAt:    session.ExpiresAt,
 		}
 
 		_, err = qtx.UpdateSession(c.Request().Context(), params)
@@ -223,7 +224,7 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 		return fmt.Errorf("failed to store session in database: %w", err)
 	}
 
-	sm.setSessionCookie(c, session.ID)
+	sm.setSessionCookie(c, session.ID, session.ExpiresAt)
 
 	c.Set("session", session)
 

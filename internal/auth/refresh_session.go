@@ -18,7 +18,7 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 	}
 
 	rawToken := cookie.Value
-	tokenHash := HashToken(rawToken)
+	tokenHash := hashToken(rawToken)
 
 	// DB Transaction for atomic Rotation + Login
 	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
@@ -36,12 +36,12 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 			return fmt.Errorf("failed to delete used remember token: %w", err)
 		}
 
-		newRawToken, err := GenerateRandomToken()
+		newRawToken, err := generateRandomToken()
 		if err != nil {
 			return fmt.Errorf("failed to generate new remember token: %w", err)
 		}
 
-		newTokenHash := HashToken(newRawToken)
+		newTokenHash := hashToken(newRawToken)
 		// Crucial: Cap expiry at original 30 days, or refresh it?
 		// Plan says: "SAME expiration time or capped". Let's use the original expiration
 		// to enforce absolute hard timeout on the persistent session.
