@@ -1,8 +1,8 @@
 -- name: CreateRememberToken :one
 INSERT INTO remember_tokens (
-    token_hash, user_id, expires_at
+    token_hash, user_id, expires_at, last_used_at
 ) VALUES (
-    $1, $2, $3
+    $1, $2, $3, $4
 )
 RETURNING *;
 

@@ -14,21 +14,27 @@ import (
 
 const createRememberToken = `-- name: CreateRememberToken :one
 INSERT INTO remember_tokens (
-    token_hash, user_id, expires_at
+    token_hash, user_id, expires_at, last_used_at
 ) VALUES (
-    $1, $2, $3
+    $1, $2, $3, $4
 )
 RETURNING id, user_id, token_hash, expires_at, created_at, last_used_at
 `
 
 type CreateRememberTokenParams struct {
-	TokenHash string
-	UserID    uuid.UUID
-	ExpiresAt time.Time
+	TokenHash  string
+	UserID     uuid.UUID
+	ExpiresAt  time.Time
+	LastUsedAt *time.Time
 }
 
 func (q *Queries) CreateRememberToken(ctx context.Context, arg CreateRememberTokenParams) (RememberToken, error) {
-	row := q.db.QueryRow(ctx, createRememberToken, arg.TokenHash, arg.UserID, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, createRememberToken,
+		arg.TokenHash,
+		arg.UserID,
+		arg.ExpiresAt,
+		arg.LastUsedAt,
+	)
 	var i RememberToken
 	err := row.Scan(
 		&i.ID,
