@@ -1,14 +1,16 @@
-// Package session manages session related code including creation,
-// retrieval, storage, and cookie management.
-package session
+package auth
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,12 +21,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// SessionManager handles session lifecycle and persistence.
-type SessionManager struct {
+// sessionManager handles session lifecycle and persistence.
+type sessionManager struct {
 	db                *db.DAO
 	sessionCookieName string
 	sessionDuration   time.Duration
-	sessionEncryptKey string // TODO: Implement session encryption
 }
 
 // Session represents a user session.
@@ -45,22 +46,20 @@ type Payload struct {
 	Toasts map[string]toast.Toast
 }
 
-// NewSessionManager creates a new SessionManager.
-func NewSessionManager(
+// newSessionManager creates a new SessionManager.
+func newSessionManager(
 	cookieName string,
 	db *db.DAO,
 	sessionDuration int,
-	sessionEncryptKey string,
-) (*SessionManager, error) {
-	return &SessionManager{
+) (*sessionManager, error) {
+	return &sessionManager{
 		db:                db,
 		sessionCookieName: cookieName,
 		sessionDuration:   time.Duration(sessionDuration) * time.Second,
-		sessionEncryptKey: sessionEncryptKey,
 	}, nil
 }
 
-func (sm *SessionManager) generateRandomToken(n int) (string, error) {
+func generateRandomToken(n int) (string, error) {
 	b := make([]byte, n)
 	_, err := rand.Read(b)
 	if err != nil {
@@ -69,7 +68,20 @@ func (sm *SessionManager) generateRandomToken(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func (sm *SessionManager) setSessionCookie(c echo.Context, sessionID string, expiresAt time.Time) {
+// hashToken returns the SHA256 hash of the input token.
+func hashToken(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
+}
+
+// hashSessionIDForLog returns a truncated hash of the session ID for safe logging.
+// This prevents exposing raw session IDs in logs while still allowing correlation.
+func hashSessionIDForLog(sessionID string) string {
+	hash := sha256.Sum256([]byte(sessionID))
+	return hex.EncodeToString(hash[:])[:12]
+}
+
+func (sm *sessionManager) setSessionCookie(c echo.Context, sessionID string, expiresAt time.Time) {
 	c.SetCookie(&http.Cookie{
 		Expires:  expiresAt,
 		HttpOnly: true,
@@ -81,13 +93,13 @@ func (sm *SessionManager) setSessionCookie(c echo.Context, sessionID string, exp
 	})
 }
 
-func (sm *SessionManager) NewSession(c echo.Context, user *db.User) (*Session, error) {
-	sessionID, err := sm.generateRandomToken(32)
+func (sm *sessionManager) newSession(c echo.Context, user *db.User) (*Session, error) {
+	sessionID, err := generateRandomToken(32)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate session id: %w", err)
 	}
 
-	csrfToken, err := sm.generateRandomToken(32)
+	csrfToken, err := generateRandomToken(32)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate csrf token: %w", err)
 	}
@@ -113,7 +125,7 @@ func (sm *SessionManager) NewSession(c echo.Context, user *db.User) (*Session, e
 	}, nil
 }
 
-func (sm *SessionManager) GetSession(c echo.Context) (*Session, error) {
+func (sm *sessionManager) getSession(c echo.Context) (*Session, error) {
 	if session, ok := c.Get("session").(*Session); ok && session != nil {
 		return session, nil
 	}
@@ -163,7 +175,7 @@ func (sm *SessionManager) GetSession(c echo.Context) (*Session, error) {
 	return session, nil
 }
 
-func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
+func (sm *sessionManager) storeSession(c echo.Context, session *Session) error {
 	if session == nil {
 		return fmt.Errorf("session cannot be nil")
 	}
@@ -229,11 +241,89 @@ func (sm *SessionManager) StoreSession(c echo.Context, session *Session) error {
 	c.Set("session", session)
 
 	if session.UserID != nil {
-		log.Info().Str("user_id", session.UserID.String()).Str("session_id", session.ID).Msg("user session stored")
+		log.Info().
+			Str("user_id", session.UserID.String()).
+			Str("session_id", hashSessionIDForLog(session.ID)).
+			Msg("user session stored")
 		return nil
 	}
 
-	log.Info().Str("session_id", session.ID).Msg("guest session stored")
+	log.Info().Str("session_id", hashSessionIDForLog(session.ID)).Msg("guest session stored")
+
+	return nil
+}
+
+func (sm *sessionManager) regenerateSession(c echo.Context, user *db.User) error {
+	oldSession, _ := sm.getSession(c)
+
+	newSession, err := sm.newSession(c, user)
+	if err != nil {
+		return fmt.Errorf("failed to generate new session: %w", err)
+	}
+
+	// store the new session
+	if err := sm.storeSession(c, newSession); err != nil {
+		return fmt.Errorf("failed to store regenerated session: %w", err)
+	}
+
+	// destroy the old session
+	if oldSession != nil {
+		err := sm.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+			return qtx.DeleteSessionByID(c.Request().Context(), oldSession.ID)
+		})
+		if err != nil {
+			return fmt.Errorf("failed to remove old session from database %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (sm *sessionManager) shouldIssueGuestSession(c echo.Context) bool {
+	method := c.Request().Method
+	if method != http.MethodGet && method != http.MethodHead {
+		return false
+	}
+
+	// Avoid setting cookies on static assets (better cacheability and fewer DB writes).
+	path := c.Request().URL.Path
+	if path == "/static" || strings.HasPrefix(path, "/static/") {
+		return false
+	}
+
+	return true
+}
+
+func (sm *sessionManager) requiresCSRFCheck(c echo.Context) bool {
+	method := c.Request().Method
+
+	// only protect state-changing methods
+	if method == http.MethodGet ||
+		method == http.MethodHead ||
+		method == http.MethodOptions ||
+		method == http.MethodTrace {
+		return false
+	}
+
+	return true
+}
+
+func (sm *sessionManager) validateCSRFToken(c echo.Context, session *Session) error {
+	var csrfToken string
+
+	csrfToken = c.Request().Header.Get("X-CSRF-TOKEN")
+
+	if csrfToken == "" {
+		csrfToken = c.FormValue("_token")
+	}
+
+	if csrfToken == "" {
+		return fmt.Errorf("CSRF token not provided")
+	}
+
+	if subtle.ConstantTimeCompare([]byte(csrfToken), []byte(session.Payload.CSRF)) != 1 {
+		return fmt.Errorf("invalid CSRF token")
+	}
 
 	return nil
 }
