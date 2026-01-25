@@ -18,7 +18,7 @@ func (s *Server) registerRoutes() error {
 		return fmt.Errorf("failed to initialize auth service: %w", err)
 	}
 
-	s.e.Use(authService.SessionMiddleware)
+	s.e.Use(authService.Middleware)
 
 	s.e.GET("/", showHomePage).Name = routename.HomePage
 

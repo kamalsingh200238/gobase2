@@ -35,7 +35,7 @@ func (r registerUserReq) Messages() map[string]string {
 }
 
 func (a *AuthService) ShowRegisterPage(c echo.Context) error {
-	sess, err := a.sessionManager.GetSession(c)
+	sess, err := a.sessionManager.getSession(c)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to get session")
 		return response.InternalServerError(c)
@@ -62,7 +62,7 @@ func (a *AuthService) Register(c echo.Context) error {
 	}
 
 	// Get session to retrieve CSRF token for re-rendering if needed
-	sess, err := a.sessionManager.GetSession(c)
+	sess, err := a.sessionManager.getSession(c)
 	if err != nil {
 		log.Err(err).Msg("failed to get session")
 		return response.InternalServerError(c)
@@ -78,7 +78,12 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, sess.Payload.CSRF),
+			pages.RegisterPage(
+				c,
+				pages.RegisterFormData{FullName: req.FullName, Email: req.Email},
+				errs,
+				sess.Payload.CSRF,
+			),
 		)
 	}
 
@@ -89,7 +94,12 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.Render(
 			c,
 			http.StatusBadRequest,
-			pages.RegisterPage(c, pages.RegisterFormData{FullName: req.FullName, Email: req.Email}, errs, sess.Payload.CSRF),
+			pages.RegisterPage(
+				c,
+				pages.RegisterFormData{FullName: req.FullName, Email: req.Email},
+				errs,
+				sess.Payload.CSRF,
+			),
 		)
 	}
 
@@ -125,7 +135,7 @@ func (a *AuthService) Register(c echo.Context) error {
 			return err
 		}
 
-		if err = a.sessionManager.RegenerateSession(c, &user); err != nil {
+		if err = a.sessionManager.regenerateSession(c, &user); err != nil {
 			return err
 		}
 
