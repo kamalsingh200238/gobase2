@@ -10,7 +10,6 @@ CREATE TABLE users (
 );
 
 CREATE UNIQUE INDEX idx_users_id ON users (id);
-CREATE UNIQUE INDEX idx_users_email ON users (email);
 
 CREATE TABLE sessions (
     id text PRIMARY KEY,
@@ -25,6 +24,18 @@ CREATE TABLE sessions (
 CREATE UNIQUE INDEX idx_sessions_id ON sessions (id);
 CREATE UNIQUE INDEX idx_sessions_users ON sessions (user_id);
 
+CREATE TABLE remember_tokens (
+    id uuid PRIMARY KEY DEFAULT generate_uuid_v7(),
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    token_hash text NOT NULL UNIQUE,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz
+);
+
+CREATE INDEX idx_remember_tokens_token_hash ON remember_tokens (token_hash);
+CREATE INDEX idx_remember_tokens_user_id ON remember_tokens (user_id);
+
 CREATE TABLE password_reset_tokens (
     token_hash text PRIMARY KEY,
     user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -33,5 +44,6 @@ CREATE TABLE password_reset_tokens (
 
 -- migrate:down
 DROP TABLE IF EXISTS password_reset_tokens;
+DROP TABLE IF EXISTS remember_tokens;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS users;
