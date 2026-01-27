@@ -1,3 +1,6 @@
+// Package auth provides authentication and session management functionality.
+// It handles user registration, login, password reset, session management,
+// remember-me tokens with rotation, and CSRF protection through middleware.
 package auth
 
 import (
@@ -20,96 +23,84 @@ type AuthService struct {
 	authConfig     cfg.AuthConfig
 	db             *db.DAO
 	eventPublisher *event.Publisher
-	sessionManager *sessionManager
 }
 
 var (
 	ErrEmailTaken                 = errors.New("email is already taken")
 	ErrInvalidCredentials         = errors.New("invalid credentials")
 	ErrPasswordResetTokenNotFound = errors.New("password reset token not found")
+	ErrSessionExpired             = errors.New("session expired")
 	ErrUserNotFound               = errors.New("user not found")
 )
 
 // NewAuthService creates a new instance of AuthService.
-func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Publisher) (*AuthService, error) {
-	sm, err := newSessionManager(
-		config.SessionCookieName,
-		db,
-		config.SessionDuration,
-	)
-	if err != nil {
-		return nil, err
-	}
-
+func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Publisher) *AuthService {
 	return &AuthService{
 		authConfig:     config,
 		db:             db,
 		eventPublisher: eventsPublisher,
-		sessionManager: sm,
-	}, nil
+	}
 }
 
 // Middleware handles session management and remember-me auto-login.
 //
 // The middleware flow is as follows:
-// 1. Attempt to load an existing session from the session cookie.
-//   - If loading fails or no session exists:
-//   - If the request method is "safe" (GET/HEAD), a new guest session is created.
-//   - If the request modifies state (POST/PUT/etc), the request is rejected (Page Expired)
-//     to prevent CSRF attacks without a valid token source.
-//     2. If a session is loaded but has no UserID (guest session), attempt to "auto-login"
-//     using the "Remember Me" cookie if present.
-//   - On success, the session is upgraded to a user session.
-//   - On failure (invalid token), we continue with the guest session.
-//     3. Store the final session object in the context for downstream handlers.
-//     4. For state-changing requests, validate the CSRF token against the session.
+//  1. Attempt to load an existing session from the session cookie.
+//  2. If no valid session exists, attempt remember-me token refresh FIRST.
+//     This ensures users with expired sessions but valid remember tokens
+//     can still make POST requests without getting "Page Expired".
+//  3. If still no session after remember-me attempt:
+//     - For state-changing requests (POST/PUT/etc): reject with "Page Expired"
+//     - For safe requests (GET/HEAD) on non-static paths: create guest session
+//     - For static assets: skip session entirely (optimization)
+//  4. Store final session in context for downstream handlers.
+//  5. For state-changing requests, validate CSRF token against session.
 func (a *AuthService) Middleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		// 1. Try to get existing session
-		sess, err := a.sessionManager.getSession(c)
+		sess, err := a.getSession(c)
 		if err != nil {
-			// If this request changes state, fail closed: without an existing session
-			// there is no server-side CSRF token to validate against.
-			if a.sessionManager.requiresCSRFCheck(c) {
-				return response.PageExpired(c)
+			// No valid session - try remember token refresh FIRST before creating guest session
+			// This handles the case where session expired but remember token is still valid
+			if refreshErr := a.RefreshSessionFromRememberToken(c); refreshErr == nil {
+				// Remember token refresh succeeded - fetch the new session
+				if refreshedSess, getErr := a.getSession(c); getErr == nil {
+					sess = refreshedSess
+				}
 			}
 
-			// For safe requests (GET/HEAD), issue a guest session so pages can embed CSRF tokens.
-			if a.sessionManager.shouldIssueGuestSession(c) {
-				guest, err := a.sessionManager.newSession(c, nil)
-				if err != nil {
-					return fmt.Errorf("failed to create guest session: %w", err)
+			// If still no session after remember token attempt
+			if sess == nil {
+				// If this request changes state, fail closed: without an existing session
+				// there is no server-side CSRF token to validate against.
+				if a.requiresCSRFCheck(c) {
+					return response.PageExpired(c)
 				}
-				if err := a.sessionManager.storeSession(c, guest); err != nil {
-					return fmt.Errorf("failed to store guest session: %w", err)
+
+				// For safe requests (GET/HEAD), issue a guest session so pages can embed CSRF tokens.
+				if a.shouldIssueGuestSession(c) {
+					guest, err := a.newSession(c, nil)
+					if err != nil {
+						return fmt.Errorf("failed to create guest session: %w", err)
+					}
+					if err := a.storeSession(c, guest); err != nil {
+						return fmt.Errorf("failed to store guest session: %w", err)
+					}
+					sess = guest
+				} else {
+					// Safe request, no session needed yet (e.g., static assets)
+					c.Set("session", nil)
+					return next(c)
 				}
-				sess = guest
-			} else {
-				// Safe request, no session needed yet
-				c.Set("session", nil)
-				return next(c)
 			}
 		}
 
-		// 2. If NO user session (guest), try to refresh via Remember Token
-		if sess.UserID == nil {
-			// Try to refresh session from remember token
-			// If successful, it will regenerate the session and update cookies
-			if err := a.RefreshSessionFromRememberToken(c); err == nil {
-				// Re-fetch session if refresh succeeded
-				if updatedSess, err := a.sessionManager.getSession(c); err == nil {
-					sess = updatedSess
-				}
-			}
-			// If refresh failed, we just stay with the guest/current session
-		}
-
-		// 3. Store session in context
+		// 2. Store session in context
 		c.Set("session", sess)
 
-		// 4. CSRF protection (for state-changing requests)
-		if a.sessionManager.requiresCSRFCheck(c) {
-			if err := a.sessionManager.validateCSRFToken(c, sess); err != nil {
+		// 3. CSRF protection (for state-changing requests)
+		if a.requiresCSRFCheck(c) {
+			if err := a.validateCSRFToken(c, sess); err != nil {
 				// TODO: Log CSRF failure
 				return response.PageExpired(c)
 			}
@@ -214,7 +205,7 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 			return fmt.Errorf("failed to get user for session refresh: %w", err)
 		}
 
-		if err := a.sessionManager.regenerateSession(c, &db.User{
+		if err := a.regenerateSession(c, &db.User{
 			ID:       user.ID,
 			FullName: user.FullName,
 			Email:    user.Email,

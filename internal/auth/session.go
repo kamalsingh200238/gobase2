@@ -21,13 +21,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// sessionManager handles session lifecycle and persistence.
-type sessionManager struct {
-	db                *db.DAO
-	sessionCookieName string
-	sessionDuration   time.Duration
-}
-
 // Session represents a user session.
 type Session struct {
 	ID           string
@@ -44,19 +37,6 @@ type Payload struct {
 	CSRF   string
 	Data   map[string]any
 	Toasts map[string]toast.Toast
-}
-
-// newSessionManager creates a new SessionManager.
-func newSessionManager(
-	cookieName string,
-	db *db.DAO,
-	sessionDuration int,
-) (*sessionManager, error) {
-	return &sessionManager{
-		db:                db,
-		sessionCookieName: cookieName,
-		sessionDuration:   time.Duration(sessionDuration) * time.Second,
-	}, nil
 }
 
 func generateRandomToken(n int) (string, error) {
@@ -81,11 +61,11 @@ func hashSessionIDForLog(sessionID string) string {
 	return hex.EncodeToString(hash[:])[:12]
 }
 
-func (sm *sessionManager) setSessionCookie(c echo.Context, sessionID string, expiresAt time.Time) {
+func (a *AuthService) setSessionCookie(c echo.Context, sessionID string, expiresAt time.Time) {
 	c.SetCookie(&http.Cookie{
 		Expires:  expiresAt,
 		HttpOnly: true,
-		Name:     sm.sessionCookieName,
+		Name:     a.authConfig.SessionCookieName,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
 		Secure:   true,
@@ -93,7 +73,7 @@ func (sm *sessionManager) setSessionCookie(c echo.Context, sessionID string, exp
 	})
 }
 
-func (sm *sessionManager) newSession(c echo.Context, user *db.User) (*Session, error) {
+func (a *AuthService) newSession(c echo.Context, user *db.User) (*Session, error) {
 	sessionID, err := generateRandomToken(32)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate session id: %w", err)
@@ -121,22 +101,22 @@ func (sm *sessionManager) newSession(c echo.Context, user *db.User) (*Session, e
 		UserAgent:    &userAgent,
 		UserID:       userID,
 		LastActivity: now,
-		ExpiresAt:    now.Add(sm.sessionDuration),
+		ExpiresAt:    now.Add(time.Duration(a.authConfig.SessionDuration) * time.Second),
 	}, nil
 }
 
-func (sm *sessionManager) getSession(c echo.Context) (*Session, error) {
+func (a *AuthService) getSession(c echo.Context) (*Session, error) {
 	if session, ok := c.Get("session").(*Session); ok && session != nil {
 		return session, nil
 	}
 
-	cookie, err := c.Cookie(sm.sessionCookieName)
+	cookie, err := c.Cookie(a.authConfig.SessionCookieName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get session cookie: %w", err)
 	}
 
 	var sessionFromDB db.Session
-	err = sm.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
 		sessionFromDB, err = qtx.GetSessionByID(c.Request().Context(), cookie.Value)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -148,6 +128,11 @@ func (sm *sessionManager) getSession(c echo.Context) (*Session, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get session from database: %w", err)
+	}
+
+	// Check if session has expired
+	if sessionFromDB.ExpiresAt.Before(time.Now()) {
+		return nil, ErrSessionExpired
 	}
 
 	decodedPayload, err := base64.StdEncoding.DecodeString(sessionFromDB.Payload)
@@ -175,7 +160,7 @@ func (sm *sessionManager) getSession(c echo.Context) (*Session, error) {
 	return session, nil
 }
 
-func (sm *sessionManager) storeSession(c echo.Context, session *Session) error {
+func (a *AuthService) storeSession(c echo.Context, session *Session) error {
 	if session == nil {
 		return fmt.Errorf("session cannot be nil")
 	}
@@ -193,7 +178,7 @@ func (sm *sessionManager) storeSession(c echo.Context, session *Session) error {
 
 	encodedPayload := base64.StdEncoding.EncodeToString(jsonData)
 
-	err = sm.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
 		_, err := qtx.GetSessionByID(c.Request().Context(), session.ID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -236,7 +221,7 @@ func (sm *sessionManager) storeSession(c echo.Context, session *Session) error {
 		return fmt.Errorf("failed to store session in database: %w", err)
 	}
 
-	sm.setSessionCookie(c, session.ID, session.ExpiresAt)
+	a.setSessionCookie(c, session.ID, session.ExpiresAt)
 
 	c.Set("session", session)
 
@@ -253,22 +238,22 @@ func (sm *sessionManager) storeSession(c echo.Context, session *Session) error {
 	return nil
 }
 
-func (sm *sessionManager) regenerateSession(c echo.Context, user *db.User) error {
-	oldSession, _ := sm.getSession(c)
+func (a *AuthService) regenerateSession(c echo.Context, user *db.User) error {
+	oldSession, _ := a.getSession(c)
 
-	newSession, err := sm.newSession(c, user)
+	newSession, err := a.newSession(c, user)
 	if err != nil {
 		return fmt.Errorf("failed to generate new session: %w", err)
 	}
 
 	// store the new session
-	if err := sm.storeSession(c, newSession); err != nil {
+	if err := a.storeSession(c, newSession); err != nil {
 		return fmt.Errorf("failed to store regenerated session: %w", err)
 	}
 
 	// destroy the old session
 	if oldSession != nil {
-		err := sm.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+		err := a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
 			return qtx.DeleteSessionByID(c.Request().Context(), oldSession.ID)
 		})
 		if err != nil {
@@ -279,7 +264,7 @@ func (sm *sessionManager) regenerateSession(c echo.Context, user *db.User) error
 	return nil
 }
 
-func (sm *sessionManager) shouldIssueGuestSession(c echo.Context) bool {
+func (a *AuthService) shouldIssueGuestSession(c echo.Context) bool {
 	method := c.Request().Method
 	if method != http.MethodGet && method != http.MethodHead {
 		return false
@@ -294,7 +279,7 @@ func (sm *sessionManager) shouldIssueGuestSession(c echo.Context) bool {
 	return true
 }
 
-func (sm *sessionManager) requiresCSRFCheck(c echo.Context) bool {
+func (a *AuthService) requiresCSRFCheck(c echo.Context) bool {
 	method := c.Request().Method
 
 	// only protect state-changing methods
@@ -308,7 +293,7 @@ func (sm *sessionManager) requiresCSRFCheck(c echo.Context) bool {
 	return true
 }
 
-func (sm *sessionManager) validateCSRFToken(c echo.Context, session *Session) error {
+func (a *AuthService) validateCSRFToken(c echo.Context, session *Session) error {
 	var csrfToken string
 
 	csrfToken = c.Request().Header.Get("X-CSRF-TOKEN")

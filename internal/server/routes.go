@@ -13,10 +13,7 @@ func (s *Server) registerRoutes() error {
 
 	s.e.Static("/static", "dist")
 
-	authService, err := auth.NewAuthService(s.config.AuthCfg, s.db, s.eventPublisher)
-	if err != nil {
-		return fmt.Errorf("failed to initialize auth service: %w", err)
-	}
+	authService := auth.NewAuthService(s.config.AuthCfg, s.db, s.eventPublisher)
 
 	s.e.Use(authService.Middleware)
 

@@ -71,7 +71,6 @@ FROM
     sessions
 WHERE
     id = $1
-    AND expires_at > now()
 `
 
 func (q *Queries) GetSessionByID(ctx context.Context, id string) (Session, error) {

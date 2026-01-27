@@ -11,8 +11,7 @@ SELECT *
 FROM
     sessions
 WHERE
-    id = $1
-    AND expires_at > now();
+    id = $1;
 
 -- name: UpdateSession :one
 UPDATE sessions
