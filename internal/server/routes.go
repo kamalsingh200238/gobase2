@@ -15,7 +15,7 @@ func (s *Server) registerRoutes() error {
 
 	authService := auth.NewAuthService(s.config.AuthCfg, s.db, s.eventPublisher)
 
-	s.e.Use(authService.Middleware)
+	s.e.Use(authService.SessionMiddleware)
 
 	s.e.GET("/", showHomePage).Name = routename.HomePage
 

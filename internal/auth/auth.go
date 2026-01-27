@@ -42,7 +42,7 @@ func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Pu
 	}
 }
 
-// Middleware handles session management and remember-me auto-login.
+// SessionMiddleware handles session management and remember-me auto-login.
 //
 // The middleware flow is as follows:
 //  1. Attempt to load an existing session from the session cookie.
@@ -55,7 +55,7 @@ func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Pu
 //     - For static assets: skip session entirely (optimization)
 //  4. Store final session in context for downstream handlers.
 //  5. For state-changing requests, validate CSRF token against session.
-func (a *AuthService) Middleware(next echo.HandlerFunc) echo.HandlerFunc {
+func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		// 1. Try to get existing session
 		sess, err := a.getSession(c)
@@ -101,7 +101,9 @@ func (a *AuthService) Middleware(next echo.HandlerFunc) echo.HandlerFunc {
 		// 3. CSRF protection (for state-changing requests)
 		if a.requiresCSRFCheck(c) {
 			if err := a.validateCSRFToken(c, sess); err != nil {
-				// TODO: Log CSRF failure
+				requestLogger(c).Warn().
+					Str("session_id", sess.HashedID()).
+					Msg("CSRF validation failed")
 				return response.PageExpired(c)
 			}
 		}
@@ -148,12 +150,18 @@ func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error
 	return nil
 }
 
-// RefreshSessionFromRememberToken attempts to re-authenticate a user using a valid remember token.
-// It implements token rotation (security best practice).
+// RefreshSessionFromRememberToken attempts to re-authenticate a user using their remember-me cookie.
+// It retrieves the existing remember token, validates it, and if valid:
+//   - Rotates the token (deletes old, creates new with same expiry)
+//   - Creates a new authenticated session for the user
+//   - Sets both the session cookie and the new remember-me cookie
+//
+// Returns nil on success or if no remember token exists (treated as guest).
 func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 	cookie, err := c.Cookie(a.authConfig.RememberCookieName)
 	if err != nil {
-		return nil // No remember token, treat as guest
+		// No remember token, treat as guest
+		return nil
 	}
 
 	rawToken := cookie.Value
@@ -161,16 +169,17 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 
 	// DB Transaction for atomic Rotation + Login
 	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
-		// 1. Lookup Token
+		// Lookup Token
 		tokenRecord, err := qtx.GetRememberTokenByHash(c.Request().Context(), tokenHash)
 		if err != nil {
-			// Invalid or Expired Token -> Potential theft or just expired
+			// Invalid or Expired Token
+			requestLogger(c).Warn().Msg("invalid or expired remember token cleared")
 			// CLEANUP: Delete invalid cookies to prevent zombie state
 			a.ClearAuthCookies(c)
 			return nil
 		}
 
-		// 2. Rotate Token (Delete Old -> Create New)
+		// Rotate Token (Delete Old -> Create New)
 		if err := qtx.DeleteRememberToken(c.Request().Context(), tokenRecord.ID); err != nil {
 			return fmt.Errorf("failed to delete used remember token: %w", err)
 		}
@@ -181,14 +190,12 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 		}
 
 		newTokenHash := hashToken(newRawToken)
-		// Crucial: Cap expiry at original 30 days, or refresh it?
-		// Plan says: "SAME expiration time or capped". Let's use the original expiration
-		// to enforce absolute hard timeout on the persistent session.
+		// Maintain the original expiry from the consumed token. This enforces an
+		// absolute hard timeout on the remember-me session (e.g., 30 days from
+		// initial login) regardless of how many token rotations occur.
 		newExpiresAt := tokenRecord.ExpiresAt
-
-		// Optimization: If close to expiry (e.g. < 2 days), maybe extend?
-		// For now, strict adherence to plan: Keep original expiry.
 		now := time.Now()
+
 		_, err = qtx.CreateRememberToken(c.Request().Context(), db.CreateRememberTokenParams{
 			TokenHash:  newTokenHash,
 			UserID:     tokenRecord.UserID,
@@ -199,21 +206,17 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 			return fmt.Errorf("failed to create rotated remember token: %w", err)
 		}
 
-		// 3. Establish New Session
+		// Establish New Session
 		user, err := qtx.GetUserByID(c.Request().Context(), tokenRecord.UserID)
 		if err != nil {
 			return fmt.Errorf("failed to get user for session refresh: %w", err)
 		}
 
-		if err := a.regenerateSession(c, &db.User{
-			ID:       user.ID,
-			FullName: user.FullName,
-			Email:    user.Email,
-		}); err != nil {
+		if err := a.regenerateSession(c, &user); err != nil {
 			return fmt.Errorf("failed to create session from remember token: %w", err)
 		}
 
-		// 4. Send New Remember Cookie
+		// Send New Remember Cookie
 		c.SetCookie(&http.Cookie{
 			Name:     a.authConfig.RememberCookieName,
 			Value:    newRawToken,
@@ -224,11 +227,15 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 			Path:     "/",
 		})
 
+		requestLogger(c).Info().
+			Str("user_id", tokenRecord.UserID.String()).
+			Msg("remember token rotated successfully")
+
 		return nil
 	})
 	if err != nil {
 		// Log internal error but don't crash request, just fail auth
-		// log.Error().Err(err).Msg("failed to refresh session from remember token")
+		requestLogger(c).Error().Err(err).Msg("failed to refresh session from remember token")
 		a.ClearAuthCookies(c)
 		return err
 	}

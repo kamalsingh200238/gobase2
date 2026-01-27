@@ -18,6 +18,7 @@ import (
 	"github.com/kamalsingh200238/gobase/db"
 	"github.com/kamalsingh200238/gobase/internal/toast"
 	"github.com/labstack/echo/v4"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -39,6 +40,26 @@ type Payload struct {
 	Toasts map[string]toast.Toast
 }
 
+// HashedID returns a truncated hash of the session ID for safe logging.
+// This prevents exposing raw session IDs in logs while still allowing correlation.
+func (s *Session) HashedID() string {
+	hash := sha256.Sum256([]byte(s.ID))
+	return hex.EncodeToString(hash[:])[:12]
+}
+
+// requestLogger creates a sub-logger with common request context fields pre-populated.
+// Use this to avoid repeating IP, user_agent, path, and method in every log call.
+func requestLogger(c echo.Context) *zerolog.Logger {
+	l := log.With().
+		Str("ip", c.RealIP()).
+		Str("user_agent", c.Request().UserAgent()).
+		Str("path", c.Request().URL.Path).
+		Str("method", c.Request().Method).
+		Logger()
+	return &l
+}
+
+// generateRandomToken returns a cryptographically secure random token of n bytes, URL-safe base64 encoded.
 func generateRandomToken(n int) (string, error) {
 	b := make([]byte, n)
 	_, err := rand.Read(b)
@@ -105,6 +126,8 @@ func (a *AuthService) newSession(c echo.Context, user *db.User) (*Session, error
 	}, nil
 }
 
+// getSession retrieves the current session from context or loads it from the database via the session cookie.
+// Returns an error if no valid session exists or if the session has expired.
 func (a *AuthService) getSession(c echo.Context) (*Session, error) {
 	if session, ok := c.Get("session").(*Session); ok && session != nil {
 		return session, nil
@@ -132,6 +155,9 @@ func (a *AuthService) getSession(c echo.Context) (*Session, error) {
 
 	// Check if session has expired
 	if sessionFromDB.ExpiresAt.Before(time.Now()) {
+		requestLogger(c).Info().
+			Str("session_id", hashSessionIDForLog(sessionFromDB.ID)).
+			Msg("expired session access attempted")
 		return nil, ErrSessionExpired
 	}
 
@@ -160,6 +186,8 @@ func (a *AuthService) getSession(c echo.Context) (*Session, error) {
 	return session, nil
 }
 
+// storeSession persists the session to the database and sets the session cookie on the response.
+// It creates a new record if the session doesn't exist, or updates the existing one.
 func (a *AuthService) storeSession(c echo.Context, session *Session) error {
 	if session == nil {
 		return fmt.Errorf("session cannot be nil")
@@ -225,19 +253,22 @@ func (a *AuthService) storeSession(c echo.Context, session *Session) error {
 
 	c.Set("session", session)
 
+	subLogger := requestLogger(c)
 	if session.UserID != nil {
-		log.Info().
+		subLogger.Info().
 			Str("user_id", session.UserID.String()).
-			Str("session_id", hashSessionIDForLog(session.ID)).
+			Str("session_id", session.HashedID()).
 			Msg("user session stored")
 		return nil
 	}
 
-	log.Info().Str("session_id", hashSessionIDForLog(session.ID)).Msg("guest session stored")
+	subLogger.Info().Str("session_id", session.HashedID()).Msg("guest session stored")
 
 	return nil
 }
 
+// regenerateSession creates a new session for the user, stores it, and invalidates any existing session.
+// This should be called after authentication events (login, remember-me refresh) to prevent session fixation.
 func (a *AuthService) regenerateSession(c echo.Context, user *db.User) error {
 	oldSession, _ := a.getSession(c)
 

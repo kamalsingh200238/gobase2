@@ -13,7 +13,6 @@ import (
 	"github.com/kamalsingh200238/gobase/internal/validation"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
 	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -35,13 +34,14 @@ func (r registerUserReq) Messages() map[string]string {
 }
 
 func (a *AuthService) ShowRegisterPage(c echo.Context) error {
+	subLogger := requestLogger(c)
 	sess, err := a.getSession(c)
 	if err != nil {
-		log.Error().Err(err).Msg("failed to get session")
+		subLogger.Error().Err(err).Msg("failed to get session")
 		return response.InternalServerError(c)
 	}
 	if sess == nil {
-		log.Error().Msg("found a nil session")
+		subLogger.Error().Msg("found a nil session")
 		return response.InternalServerError(c)
 	}
 	return response.Render(
@@ -55,20 +55,21 @@ func (a *AuthService) ShowRegisterPage(c echo.Context) error {
 // It validates the form data, checks for existing users, creates a new user,
 // generates a session, and publishes a registration event.
 func (a *AuthService) Register(c echo.Context) error {
+	subLogger := requestLogger(c)
 	var req registerUserReq
 	if err := c.Bind(&req); err != nil {
-		log.Err(err).Msg("failed to read form data from request")
+		subLogger.Error().Err(err).Msg("failed to read form data from request")
 		return response.InternalServerError(c)
 	}
 
 	// Get session to retrieve CSRF token for re-rendering if needed
 	sess, err := a.getSession(c)
 	if err != nil {
-		log.Err(err).Msg("failed to get session")
+		subLogger.Error().Err(err).Msg("failed to get session")
 		return response.InternalServerError(c)
 	}
 	if sess == nil {
-		log.Error().Msg("found a nil session")
+		subLogger.Error().Msg("found a nil session")
 		return response.InternalServerError(c)
 	}
 
@@ -106,7 +107,7 @@ func (a *AuthService) Register(c echo.Context) error {
 	// Generate hash before transaction to prevent timing attacks
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		log.Err(err).Msg("failed to hash password")
+		subLogger.Error().Err(err).Msg("failed to hash password")
 		return response.InternalServerError(c)
 	}
 
@@ -152,6 +153,11 @@ func (a *AuthService) Register(c echo.Context) error {
 			return err
 		}
 
+		subLogger.Info().
+			Str("user_id", user.ID.String()).
+			Bool("remember_me", req.RememberMe).
+			Msg("user registered successfully")
+
 		return nil
 	})
 	if err != nil {
@@ -168,7 +174,7 @@ func (a *AuthService) Register(c echo.Context) error {
 			)
 		}
 
-		log.Err(err).Msg("failed to register user")
+		subLogger.Error().Err(err).Msg("failed to register user")
 		return response.InternalServerError(c)
 	}
 
