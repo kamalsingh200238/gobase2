@@ -1,6 +1,6 @@
 services:
   psql_bp:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DATABASE_NAME}
@@ -25,6 +25,17 @@ services:
     ports:
       - "${FORWARD_MAILPIT_PORT:-1025}:1025"
       - "${FORWARD_MAILPIT_DASHBOARD_PORT:-8025}:8025"
+
+  dbmate:
+    image: ghcr.io/amacneil/dbmate:2
+    profiles:
+      - tools
+    depends_on:
+      - psql_bp
+    environment:
+      DATABASE_URL: postgres://${DATABASE_USERNAME}:${DATABASE_PASSWORD}@psql_bp:5432/${DATABASE_NAME}?sslmode=disable
+    volumes:
+      - ./db:/db
 
 volumes:
   psql_volume_bp:

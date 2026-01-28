@@ -1,6 +1,6 @@
 -- migrate:up
 CREATE TABLE users (
-    id uuid PRIMARY KEY DEFAULT generate_uuid_v7(),
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
     full_name text NOT NULL,
     email text UNIQUE NOT NULL,
     password_hash text NOT NULL,
@@ -24,7 +24,7 @@ CREATE TABLE sessions (
 CREATE UNIQUE INDEX idx_sessions_id ON sessions (id);
 
 CREATE TABLE remember_tokens (
-    id uuid PRIMARY KEY DEFAULT generate_uuid_v7(),
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
     user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     token_hash text NOT NULL UNIQUE,
     expires_at timestamptz NOT NULL,

@@ -1,7 +1,7 @@
-\restrict fb0WXGklxtL1nCb9bWoqP4m7dxnFEhZwBFHTnt63TvutAZhshZ8cdnaL2rsHnq1
+\restrict dbmate
 
--- Dumped from database version 17.6 (Debian 17.6-2.pgdg13+1)
--- Dumped by pg_dump version 17.7 (Homebrew)
+-- Dumped from database version 18.0 (Debian 18.0-1.pgdg13+3)
+-- Dumped by pg_dump version 18.1
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -14,61 +14,6 @@ SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
-
---
--- Name: generate_uuid_v7(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.generate_uuid_v7() RETURNS uuid
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-    -- 48-bit timestamp in milliseconds
-    unix_ts_ms     bigint;
-    -- Clock sequence and random bits
-    random_bytes   bytea;
-    -- The final UUIDv7 value
-    uuid_bytes     bytea;
-BEGIN
-    -- 1. Get the current time in milliseconds since the UNIX epoch
-    -- clock_timestamp() is used for the highest possible precision within a transaction
-    unix_ts_ms := (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint;
-
-    -- 2. Generate 10 random bytes (80 bits)
-    -- We need 74 random bits in total for a UUIDv7
-    random_bytes := gen_random_bytes(10);
-
-    -- 3. Construct the 16-byte (128-bit) UUID
-    uuid_bytes := B'';
-
-    -- Bytes 0-5: 48-bit unix_ts_ms
-    -- The timestamp is shifted right to extract the most significant bytes
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, (unix_ts_ms >> 40) & 255);
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, (unix_ts_ms >> 32) & 255);
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, (unix_ts_ms >> 24) & 255);
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, (unix_ts_ms >> 16) & 255);
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, (unix_ts_ms >> 8) & 255);
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, unix_ts_ms & 255);
-
-    -- Byte 6: version and first 4 bits of rand_a
-    -- Version is 7 (0111)
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, (B'0111' || (GET_BYTE(random_bytes, 0) & 15)::bit(4))::bit(8)::integer);
-
-    -- Byte 7: last 8 bits of rand_a
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, GET_BYTE(random_bytes, 1));
-
-    -- Byte 8: variant and first 6 bits of rand_b
-    -- Variant is 2 (10xx)
-    uuid_bytes := uuid_bytes || SET_BYTE(B'\0', 0, (B'10' || (GET_BYTE(random_bytes, 2) & 63)::bit(6))::bit(8)::integer);
-
-    -- Bytes 9-15: remaining 56 bits of rand_b
-    uuid_bytes := uuid_bytes || SUBSTRING(random_bytes FROM 4 FOR 7);
-
-    -- 4. Convert the bytea to uuid type
-    RETURN ENCODE(uuid_bytes, 'hex')::uuid;
-END;
-$$;
-
 
 SET default_tablespace = '';
 
@@ -90,7 +35,7 @@ CREATE TABLE public.password_reset_tokens (
 --
 
 CREATE TABLE public.remember_tokens (
-    id uuid DEFAULT public.generate_uuid_v7() NOT NULL,
+    id uuid DEFAULT uuidv7() NOT NULL,
     user_id uuid NOT NULL,
     token_hash text NOT NULL,
     expires_at timestamp with time zone NOT NULL,
@@ -114,7 +59,7 @@ CREATE TABLE public.schema_migrations (
 
 CREATE TABLE public.sessions (
     id text NOT NULL,
-    user_id uuid NOT NULL,
+    user_id uuid,
     ip_address text,
     user_agent text,
     payload text NOT NULL,
@@ -128,7 +73,7 @@ CREATE TABLE public.sessions (
 --
 
 CREATE TABLE public.users (
-    id uuid DEFAULT public.generate_uuid_v7() NOT NULL,
+    id uuid DEFAULT uuidv7() NOT NULL,
     full_name text NOT NULL,
     email text NOT NULL,
     password_hash text NOT NULL,
@@ -216,20 +161,6 @@ CREATE UNIQUE INDEX idx_sessions_id ON public.sessions USING btree (id);
 
 
 --
--- Name: idx_sessions_users; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_sessions_users ON public.sessions USING btree (user_id);
-
-
---
--- Name: idx_users_email; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_users_email ON public.users USING btree (email);
-
-
---
 -- Name: idx_users_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -264,7 +195,7 @@ ALTER TABLE ONLY public.sessions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict fb0WXGklxtL1nCb9bWoqP4m7dxnFEhZwBFHTnt63TvutAZhshZ8cdnaL2rsHnq1
+\unrestrict dbmate
 
 
 --
@@ -272,6 +203,4 @@ ALTER TABLE ONLY public.sessions
 --
 
 INSERT INTO public.schema_migrations (version) VALUES
-    ('00000000000000'),
-    ('00000000000001'),
-    ('20260122231902');
+    ('00000000000001');

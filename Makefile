@@ -28,8 +28,18 @@ watch:
 	@echo "Watching..."
 	@air -c ./.air.toml
 
-dbmate-dump:
-	dbmate dump
+# Run dbmate commands via docker compose (uses postgres 18)
+dbmate-migrate:
+	@docker compose run --rm dbmate up
+
+dbmate-rollback:
+	@docker compose run --rm dbmate down
+
+dbmate-dump-docker:
+	@docker compose run --rm dbmate dump
+
+dbmate-new:
+	@docker compose run --rm dbmate new $(name)
 
 worker.build:
 	@echo "Building worker..."
