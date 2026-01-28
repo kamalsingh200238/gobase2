@@ -8,7 +8,7 @@ import (
 )
 
 type WorkerConfig struct {
-	AppEnv   string `env:"AppEnv" envDefault:"development"`
+	AppEnv   string `env:"APP_ENV" envDefault:"development"`
 	RedisCfg RedisConfig
 	SMTPCfg  SMTPConfig
 }

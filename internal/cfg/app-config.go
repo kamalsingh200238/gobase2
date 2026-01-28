@@ -9,7 +9,7 @@ import (
 
 type AppConfig struct {
 	AppName     string `env:"APP_NAME,required"`
-	AppEnv      string `env:"AppEnv"            envDefault:"development"`
+	AppEnv      string `env:"APP_ENV"           envDefault:"development"`
 	ServerCfg   AppServerConfig
 	DatabaseCfg DatabaseConfig
 	AuthCfg     AuthConfig

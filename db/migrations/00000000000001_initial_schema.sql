@@ -22,7 +22,6 @@ CREATE TABLE sessions (
 );
 
 CREATE UNIQUE INDEX idx_sessions_id ON sessions (id);
-CREATE UNIQUE INDEX idx_sessions_users ON sessions (user_id);
 
 CREATE TABLE remember_tokens (
     id uuid PRIMARY KEY DEFAULT generate_uuid_v7(),
