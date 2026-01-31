@@ -10,6 +10,13 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// TxRunner defines the interface for running database transactions.
+// This abstraction allows services to work with both real connections (DAO)
+// and test doubles (TestDAO with savepoints for fast rollback).
+type TxRunner interface {
+	WithTransaction(ctx context.Context, fn func(qtx *Queries) error) error
+}
+
 type DAO struct {
 	Pool    *pgxpool.Pool
 	Queries *Queries

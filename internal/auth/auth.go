@@ -21,7 +21,7 @@ import (
 // login, password reset, and session management.
 type AuthService struct {
 	authConfig     cfg.AuthConfig
-	db             *db.DAO
+	db             db.TxRunner
 	eventPublisher *event.Publisher
 }
 
@@ -34,7 +34,7 @@ var (
 )
 
 // NewAuthService creates a new instance of AuthService.
-func NewAuthService(config cfg.AuthConfig, db *db.DAO, eventsPublisher *event.Publisher) *AuthService {
+func NewAuthService(config cfg.AuthConfig, db db.TxRunner, eventsPublisher *event.Publisher) *AuthService {
 	return &AuthService{
 		authConfig:     config,
 		db:             db,
