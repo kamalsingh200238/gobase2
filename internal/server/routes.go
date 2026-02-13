@@ -22,6 +22,9 @@ func (s *Server) registerRoutes() error {
 	s.e.GET("/auth/register", authService.ShowRegisterPage).Name = routename.AuthRegisterPage
 	s.e.POST("/auth/register", authService.Register).Name = routename.AuthRegister
 
+	s.e.GET("/auth/login", authService.ShowLoginPage).Name = routename.AuthLoginPage
+	s.e.POST("/auth/login", authService.Login).Name = routename.AuthLogin
+
 	addr := fmt.Sprintf("%s:%d", s.config.ServerCfg.Host, s.config.ServerCfg.Port)
 	return s.e.Start(addr)
 }
