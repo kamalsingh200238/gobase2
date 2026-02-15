@@ -148,3 +148,45 @@ func TestRegister_SendsWelcomeEmail(t *testing.T) {
     testutil.AssertEmailCount(t, capture, 1)
 }
 ```
+
+---
+
+## Rule: Logging in Tests
+
+Use `testing.TB` methods (`t.Log`, `t.Logf`, `t.Errorf`, `t.Fatalf`) for all diagnostic output in test code. Fall back to zerolog only when `testing.TB` is not available.
+
+### Why?
+- `t.Log` output is buffered per-test and only shown on failure or with `-v` -- keeps passing runs clean
+- Output is associated with the specific test that produced it
+- zerolog writes to stderr immediately on every run, creating noise unrelated to any specific test
+
+### When to use `t.Log` / `t.Logf`
+Any code that has access to `testing.TB` -- test functions, helpers, `TestDAO` methods, factories, cleanup funcs where `t` was captured.
+
+```go
+// Good -- uses t.Logf, shown only on failure or -v
+t.Cleanup(func() {
+    if err := tx.Rollback(ctx); err != nil {
+        t.Logf("failed to rollback test transaction: %v", err)
+    }
+})
+```
+
+### When to use zerolog
+Infrastructure code inside `sync.OnceValues` or other closures where no `testing.TB` is available (e.g., shared container startup, temp file cleanup).
+
+```go
+// Acceptable -- no t available in sync.OnceValues closure
+var startContainer = sync.OnceValues(func() (*Pool, error) {
+    // ...
+    return name, func() {
+        if err := os.Remove(name); err != nil {
+            log.Error().Err(err).Str("file", name).Msg("failed to remove temp file")
+        }
+    }, nil
+})
+```
+
+### Never use
+- `fmt.Fprintf(os.Stderr, ...)` -- use zerolog instead for consistency
+- `fmt.Println` / `log.Println` -- use zerolog or `t.Log`

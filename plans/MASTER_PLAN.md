@@ -61,7 +61,7 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 | pprof Endpoints | No production profiling capability |
 | CI/CD Pipeline | No automated testing or deployment |
 | Dockerfile | Cannot containerize for deployment |
-| Testcontainers | Tests require pre-running docker-compose |
+| ~~Testcontainers~~ | ~~Tests require pre-running docker-compose~~ (DONE — testcontainers integrated) |
 | Test coverage outside auth | Server, response, email, event packages untested |
 | Queue monitoring | No asynqmon, no retry tuning, no dead-letter handling |
 | Scheduled tasks | No periodic job runner (session cleanup, token pruning) |
@@ -88,23 +88,27 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 
 ### 0.1 Testcontainers Setup
 
-- [ ] Add `github.com/testcontainers/testcontainers-go` and Postgres module to `go.mod`
-- [ ] Create `internal/testutil/containers.go`:
-  - [ ] `StartPostgresContainer(t)` -- starts ephemeral Postgres via testcontainers
-  - [ ] Run dbmate migrations automatically against the container
-  - [ ] Shared container per test package via `sync.OnceValues` (avoid per-test container overhead)
-  - [ ] `t.Cleanup()` for container teardown
-- [ ] Create `internal/testutil/redis_container.go`:
-  - [ ] `StartRedisContainer(t)` -- ephemeral Redis for queue tests
-  - [ ] Shared per package, cleaned up via `t.Cleanup()`
+- [x] Add `github.com/testcontainers/testcontainers-go` and Postgres module to `go.mod`
+- [x] Create `internal/testutil/postgress_container.go`:
+  - [x] `startPostgresContainer` -- starts ephemeral Postgres 18 via testcontainers
+  - [x] Run dbmate migrations automatically against the container
+  - [x] Shared container per test package via `sync.OnceValues` (avoid per-test container overhead)
+- [x] Create `internal/testutil/redis_container.go`:
+  - [x] `startRedisContainer` -- ephemeral Redis 8 for queue tests
+  - [x] `GetTestRedisAddr(t)` -- returns Redis host:port
+  - [x] `SetupTestPublisher(t)` -- creates real event.Publisher connected to test Redis
+  - [x] Shared per package via `sync.OnceValues`
+- [x] Create `internal/testutil/echo_helpers.go`:
+  - [x] `TestContext` struct wrapping Echo context, recorder, and Echo instance
+  - [x] `NewTestContext`, `NewTestContextWithForm`, `AddCookie`, `SetCSRFHeader`, `GetCookie`
 
 ### 0.2 Update Test Isolation
 
-- [ ] Update `internal/testutil/db.go`:
-  - [ ] Replace hardcoded docker-compose connection string with testcontainer DSN
-  - [ ] Keep the savepoint-based `TestDAO` pattern (it's excellent)
-  - [ ] Ensure `SetupTestTx(t)` connects to testcontainer and returns `TestDAO` with auto-rollback
-- [ ] Verify nested `WithTransaction()` calls still use savepoints correctly
+- [x] Update `internal/testutil/db.go`:
+  - [x] Replace hardcoded docker-compose connection string with testcontainer DSN
+  - [x] Keep the savepoint-based `TestDAO` pattern (it's excellent)
+  - [x] Ensure `SetupTestTx(t)` connects to testcontainer and returns `TestDAO` with auto-rollback
+- [x] Verify nested `WithTransaction()` calls still use savepoints correctly
 
 ### 0.3 Test Factories
 
@@ -145,10 +149,10 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 
 ### 0.6 Migrate Existing Tests
 
-- [ ] Update all `internal/auth/*_test.go` to use testcontainer instead of docker-compose
+- [x] Update all `internal/auth/*_test.go` to use testcontainer instead of docker-compose
 - [ ] Update `testhelpers_test.go` to use new factories where appropriate
-- [ ] Run all existing tests -- must pass with zero changes to test logic
-- [ ] Verify `make test` works without running `docker compose up` first
+- [x] Run all existing tests -- must pass with zero changes to test logic
+- [x] Verify `make test` works without running `docker compose up` first
 
 ### 0.7 CI/CD Pipeline
 
