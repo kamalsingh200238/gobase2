@@ -1,60 +1,24 @@
 // Package testutil provides shared test utilities including database connection
 // and transaction-based test isolation.
 //
-// Tests connect to the dev database (docker-compose) and use transactions with
-// automatic rollback, so no data pollution occurs.
-//
-// Prerequisites:
-//   - Run `docker compose up -d` before running tests
-//   - DATABASE_URL env var must be set (or uses default localhost:5433)
+// Tests use testcontainers-go to spin up ephemeral Postgres and Redis containers
+// automatically. No docker-compose or external setup is required -- just run
+// `make test` or `go test ./...`.
 package testutil
 
 import (
 	"context"
 	"fmt"
-	"os"
-	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kamalsingh200238/gobase/db"
 )
-
-// getTestDatabaseURL returns the database URL for testing.
-func getTestDatabaseURL() string {
-	if url := os.Getenv("TEST_DATABASE_URL"); url != "" {
-		return url
-	}
-	if url := os.Getenv("DATABASE_URL"); url != "" {
-		return url
-	}
-	// Default: local docker-compose database
-	return "postgresql://gobase:password@localhost:5433/gobase?sslmode=disable"
-}
-
-// getTestPool returns a shared connection pool for tests.
-// The pool is created once and reused across all tests.
-// Uses sync.OnceValues to ensure thread-safe single initialization.
-var getTestPool = sync.OnceValues(func() (*pgxpool.Pool, error) {
-	ctx := context.Background()
-	connStr := getTestDatabaseURL()
-
-	pool, err := pgxpool.New(ctx, connStr)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create test pool: %w", err)
-	}
-
-	if err := pool.Ping(ctx); err != nil {
-		return nil, fmt.Errorf("failed to ping database (is docker-compose running?): %w", err)
-	}
-
-	return pool, nil
-})
 
 // TestDAO wraps a transaction and implements db.TxRunner.
 // Uses savepoints for nested WithTransaction calls.
 type TestDAO struct {
+	t              testing.TB
 	tx             pgx.Tx
 	Queries        *db.Queries
 	savepointCount int
@@ -71,13 +35,17 @@ func (d *TestDAO) WithTransaction(ctx context.Context, fn func(qtx *db.Queries) 
 
 	defer func() {
 		if p := recover(); p != nil {
-			_, _ = d.tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+sp)
+			if _, rbErr := d.tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+sp); rbErr != nil {
+				d.t.Logf("failed to rollback savepoint %s during panic recovery: %v", sp, rbErr)
+			}
 			panic(p)
 		}
 	}()
 
 	if err := fn(d.Queries.WithTx(d.tx)); err != nil {
-		_, _ = d.tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+sp)
+		if _, rbErr := d.tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+sp); rbErr != nil {
+			d.t.Logf("failed to rollback savepoint %s: %v", sp, rbErr)
+		}
 		return err
 	}
 
@@ -91,7 +59,7 @@ func (d *TestDAO) WithTransaction(ctx context.Context, fn func(qtx *db.Queries) 
 func SetupTestTx(t *testing.T) *TestDAO {
 	t.Helper()
 
-	pool, err := getTestPool()
+	pool, err := startPostgresContainer()
 	if err != nil {
 		t.Fatalf("failed to get test pool: %v", err)
 	}
@@ -103,8 +71,10 @@ func SetupTestTx(t *testing.T) *TestDAO {
 	}
 
 	t.Cleanup(func() {
-		_ = tx.Rollback(ctx)
+		if err := tx.Rollback(ctx); err != nil {
+			t.Logf("failed to rollback test transaction: %v", err)
+		}
 	})
 
-	return &TestDAO{tx: tx, Queries: db.New(tx)}
+	return &TestDAO{t: t, tx: tx, Queries: db.New(tx)}
 }
