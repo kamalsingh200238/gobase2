@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kamalsingh200238/gobase/db"
+	"github.com/kamalsingh200238/gobase/internal/testutil"
 	"github.com/labstack/echo/v4"
 )
 
@@ -17,7 +18,7 @@ func TestMiddleware_ValidSession_PassesThrough(t *testing.T) {
 	authService, _ := setupAuthService(t)
 	sess, _ := createStoredSession(t, authService, nil)
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -44,7 +45,7 @@ func TestMiddleware_ValidSession_PassesThrough(t *testing.T) {
 func TestMiddleware_NoSession_GET_CreatesGuest(t *testing.T) {
 	authService, dao := setupAuthService(t)
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	// No session cookie added
 
 	handlerCalled := false
@@ -89,7 +90,7 @@ func TestMiddleware_NoSession_GET_CreatesGuest(t *testing.T) {
 func TestMiddleware_NoSession_POST_ReturnsPageExpired(t *testing.T) {
 	authService, _ := setupAuthService(t)
 
-	tc := newTestContext(http.MethodPost, "/submit", nil)
+	tc := testutil.NewTestContext(http.MethodPost, "/submit", nil)
 	// No session cookie added
 
 	handlerCalled := false
@@ -120,7 +121,7 @@ func TestMiddleware_ExpiredSession_RememberToken_Refreshes(t *testing.T) {
 	// Create a valid remember token
 	rawToken := createRememberToken(t, dao, user.ID, time.Now().Add(time.Hour))
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	// Add expired session cookie (we don't actually need to create the session,
 	// just provide an invalid session ID to simulate expired/missing session)
 	tc.AddCookie(&http.Cookie{
@@ -176,7 +177,7 @@ func TestMiddleware_ExpiredSession_RememberToken_Refreshes(t *testing.T) {
 func TestMiddleware_ExpiredSession_NoRemember_POST_PageExpired(t *testing.T) {
 	authService, _ := setupAuthService(t)
 
-	tc := newTestContext(http.MethodPost, "/submit", nil)
+	tc := testutil.NewTestContext(http.MethodPost, "/submit", nil)
 	// Add expired/invalid session cookie
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
@@ -212,7 +213,7 @@ func TestMiddleware_StaticAsset_NoSessionIssued(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			authService, _ := setupAuthService(t)
 
-			tc := newTestContext(http.MethodGet, path, nil)
+			tc := testutil.NewTestContext(http.MethodGet, path, nil)
 			// No session cookie
 
 			handlerCalled := false
@@ -250,7 +251,7 @@ func TestMiddleware_CSRF_ValidToken_Passes(t *testing.T) {
 	sess, _ := createStoredSession(t, authService, nil)
 
 	form := url.Values{"_token": {sess.Payload.CSRF}}
-	tc := newTestContextWithForm(http.MethodPost, "/submit", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/submit", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -279,7 +280,7 @@ func TestMiddleware_CSRF_InvalidToken_PageExpired(t *testing.T) {
 	sess, _ := createStoredSession(t, authService, nil)
 
 	form := url.Values{"_token": {"wrong-csrf-token"}}
-	tc := newTestContextWithForm(http.MethodPost, "/submit", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/submit", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -310,7 +311,7 @@ func TestMiddleware_CSRF_GET_Skipped(t *testing.T) {
 	authService, _ := setupAuthService(t)
 	sess, _ := createStoredSession(t, authService, nil)
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -339,7 +340,7 @@ func TestMiddleware_SessionStoredInContext(t *testing.T) {
 	authService, _ := setupAuthService(t)
 	sess, _ := createStoredSession(t, authService, nil)
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,

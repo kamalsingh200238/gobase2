@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"testing"
 	"time"
+
+	"github.com/kamalsingh200238/gobase/internal/testutil"
 )
 
 // TestValidateCSRFToken verifies that CSRF token validation works correctly
@@ -12,7 +14,7 @@ import (
 func TestValidateCSRFToken(t *testing.T) {
 	t.Run("valid header", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodPost, "/submit", nil)
+		tc := testutil.NewTestContext(http.MethodPost, "/submit", nil)
 
 		session := &Session{
 			ID:        "test-session-id",
@@ -31,7 +33,7 @@ func TestValidateCSRFToken(t *testing.T) {
 	t.Run("valid form field", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
 		form := url.Values{"_token": {"valid-csrf-token"}}
-		tc := newTestContextWithForm(http.MethodPost, "/submit", form)
+		tc := testutil.NewTestContextWithForm(http.MethodPost, "/submit", form)
 
 		session := &Session{
 			ID:        "test-session-id",
@@ -49,7 +51,7 @@ func TestValidateCSRFToken(t *testing.T) {
 	t.Run("header takes precedence over form", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
 		form := url.Values{"_token": {"form-token"}}
-		tc := newTestContextWithForm(http.MethodPost, "/submit", form)
+		tc := testutil.NewTestContextWithForm(http.MethodPost, "/submit", form)
 		tc.SetCSRFHeader("header-token")
 
 		session := &Session{
@@ -67,7 +69,7 @@ func TestValidateCSRFToken(t *testing.T) {
 
 	t.Run("missing token", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodPost, "/submit", nil)
+		tc := testutil.NewTestContext(http.MethodPost, "/submit", nil)
 
 		session := &Session{
 			ID:        "test-session-id",
@@ -85,7 +87,7 @@ func TestValidateCSRFToken(t *testing.T) {
 
 	t.Run("invalid token", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodPost, "/submit", nil)
+		tc := testutil.NewTestContext(http.MethodPost, "/submit", nil)
 		tc.SetCSRFHeader("wrong-token")
 
 		session := &Session{
@@ -117,7 +119,7 @@ func TestRequiresCSRFCheck(t *testing.T) {
 		}
 
 		for _, method := range stateChangingMethods {
-			tc := newTestContext(method, "/submit", nil)
+			tc := testutil.NewTestContext(method, "/submit", nil)
 
 			if !authService.requiresCSRFCheck(tc.Context) {
 				t.Errorf("%s should require CSRF check", method)
@@ -136,7 +138,7 @@ func TestRequiresCSRFCheck(t *testing.T) {
 		}
 
 		for _, method := range safeMethods {
-			tc := newTestContext(method, "/resource", nil)
+			tc := testutil.NewTestContext(method, "/resource", nil)
 
 			if authService.requiresCSRFCheck(tc.Context) {
 				t.Errorf("%s should not require CSRF check", method)
@@ -150,7 +152,7 @@ func TestRequiresCSRFCheck(t *testing.T) {
 func TestShouldIssueGuestSession(t *testing.T) {
 	t.Run("GET on regular path", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 		if !authService.shouldIssueGuestSession(tc.Context) {
 			t.Error("GET on /dashboard should issue guest session")
@@ -159,7 +161,7 @@ func TestShouldIssueGuestSession(t *testing.T) {
 
 	t.Run("HEAD on regular path", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodHead, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodHead, "/dashboard", nil)
 
 		if !authService.shouldIssueGuestSession(tc.Context) {
 			t.Error("HEAD on /dashboard should issue guest session")
@@ -168,7 +170,7 @@ func TestShouldIssueGuestSession(t *testing.T) {
 
 	t.Run("POST does not issue guest session", func(t *testing.T) {
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodPost, "/submit", nil)
+		tc := testutil.NewTestContext(http.MethodPost, "/submit", nil)
 
 		if authService.shouldIssueGuestSession(tc.Context) {
 			t.Error("POST should not issue guest session")
@@ -180,7 +182,7 @@ func TestShouldIssueGuestSession(t *testing.T) {
 		staticPaths := []string{"/static", "/static/", "/static/app.js", "/static/css/style.css"}
 
 		for _, path := range staticPaths {
-			tc := newTestContext(http.MethodGet, path, nil)
+			tc := testutil.NewTestContext(http.MethodGet, path, nil)
 
 			if authService.shouldIssueGuestSession(tc.Context) {
 				t.Errorf("GET on %s should not issue guest session", path)

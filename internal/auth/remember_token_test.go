@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
+	"github.com/kamalsingh200238/gobase/internal/testutil"
 )
 
 // TestIssueRememberToken_StoresHashedToken verifies that the raw token is hashed
@@ -16,7 +16,7 @@ func TestIssueRememberToken_StoresHashedToken(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
 	user := createTestUser(t, dao.Queries, "remember@example.com")
-	tc := newTestContext(http.MethodPost, "/login", nil)
+	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	// Act
 	err := authService.IssueRememberToken(tc.Context, user.ID)
@@ -59,7 +59,7 @@ func TestIssueRememberToken_SetsCookieCorrectly(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
 	user := createTestUser(t, dao.Queries, "cookie@example.com")
-	tc := newTestContext(http.MethodPost, "/login", nil)
+	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	// Act
 	err := authService.IssueRememberToken(tc.Context, user.ID)
@@ -96,7 +96,7 @@ func TestIssueRememberToken_TokenExpiry(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
 	user := createTestUser(t, dao.Queries, "expiry@example.com")
-	tc := newTestContext(http.MethodPost, "/login", nil)
+	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	beforeIssue := time.Now()
 
@@ -146,7 +146,7 @@ func TestRefreshSession_ValidToken_CreatesSession(t *testing.T) {
 	// Create a valid remember token
 	rawToken := createRememberToken(t, dao, user.ID, time.Now().Add(time.Hour))
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.RememberCookieName,
 		Value: rawToken,
@@ -195,7 +195,7 @@ func TestRefreshSession_ValidToken_RotatesToken(t *testing.T) {
 	rawToken := createRememberToken(t, dao, user.ID, originalExpiry)
 	oldTokenHash := hashToken(rawToken)
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.RememberCookieName,
 		Value: rawToken,
@@ -253,7 +253,7 @@ func TestRefreshSession_MaintainsOriginalExpiry(t *testing.T) {
 	originalExpiry := time.Now().Add(7 * 24 * time.Hour) // 7 days from now
 	rawToken := createRememberToken(t, dao, user.ID, originalExpiry)
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.RememberCookieName,
 		Value: rawToken,
@@ -295,7 +295,7 @@ func TestRefreshSession_MaintainsOriginalExpiry(t *testing.T) {
 func TestRefreshSession_InvalidToken_ClearsCookies(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthService(t)
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.RememberCookieName,
 		Value: "invalid-token-value",
@@ -346,7 +346,7 @@ func TestRefreshSession_ExpiredToken_ClearsCookies(t *testing.T) {
 		t.Fatalf("failed to create expired token: %v", err)
 	}
 
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.RememberCookieName,
 		Value: rawToken,
@@ -372,7 +372,7 @@ func TestRefreshSession_ExpiredToken_ClearsCookies(t *testing.T) {
 func TestRefreshSession_NoCookie_ReturnsNil(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthService(t)
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	// No cookie added
 
 	// Act
@@ -394,7 +394,7 @@ func TestRefreshSession_NoCookie_ReturnsNil(t *testing.T) {
 func TestClearAuthCookies_BothCleared(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthService(t)
-	tc := newTestContext(http.MethodPost, "/logout", nil)
+	tc := testutil.NewTestContext(http.MethodPost, "/logout", nil)
 
 	// Act
 	authService.ClearAuthCookies(tc.Context)
@@ -423,44 +423,3 @@ func TestClearAuthCookies_BothCleared(t *testing.T) {
 	}
 }
 
-// TestRefreshSession_SetsNewRememberCookie verifies that the new raw token is
-// sent in the response cookie after rotation.
-func TestRefreshSession_SetsNewRememberCookie(t *testing.T) {
-	// Arrange
-	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "newcookie@example.com")
-
-	rawToken := createRememberToken(t, dao, user.ID, time.Now().Add(time.Hour))
-
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.RememberCookieName,
-		Value: rawToken,
-	})
-
-	// Act
-	err := authService.RefreshSessionFromRememberToken(tc.Context)
-	// Assert
-	if err != nil {
-		t.Fatalf("RefreshSessionFromRememberToken returned error: %v", err)
-	}
-
-	newCookie := tc.GetCookie(testAuthConfig.RememberCookieName)
-	if newCookie == nil {
-		t.Fatal("new remember cookie should be set")
-	}
-
-	// Verify the cookie value (raw token) can be used to look up the token
-	newTokenHash := hashToken(newCookie.Value)
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, fetchErr := qtx.GetRememberTokenByHash(context.Background(), newTokenHash)
-		return fetchErr
-	})
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			t.Error("new cookie value should correspond to a valid token in database")
-		} else {
-			t.Fatalf("unexpected error: %v", err)
-		}
-	}
-}

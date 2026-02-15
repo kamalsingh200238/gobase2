@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
+	"github.com/kamalsingh200238/gobase/internal/testutil"
 )
 
 // TestNewSession verifies that newSession() correctly creates session objects
@@ -20,7 +21,7 @@ func TestNewSession(t *testing.T) {
 	t.Run("guest session", func(t *testing.T) {
 		// Arrange
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 		// Act
 		session, err := authService.newSession(tc.Context, nil)
@@ -59,7 +60,7 @@ func TestNewSession(t *testing.T) {
 	t.Run("authenticated session", func(t *testing.T) {
 		// Arrange
 		authService, dao := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 		user := createTestUser(t, dao.Queries, "test@example.com")
 
 		// Act
@@ -97,7 +98,7 @@ func TestNewSession(t *testing.T) {
 func TestStoreSession_CreatesNew(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 	session, err := authService.newSession(tc.Context, nil)
 	if err != nil {
@@ -182,7 +183,7 @@ func TestStoreSession_CreatesNew(t *testing.T) {
 func TestStoreSession_UpdatesExisting(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 	session, err := authService.newSession(tc.Context, nil)
 	if err != nil {
@@ -249,7 +250,7 @@ func TestStoreSession_InvalidInput(t *testing.T) {
 	t.Run("nil session", func(t *testing.T) {
 		// Arrange
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 		// Act
 		err := authService.storeSession(tc.Context, nil)
@@ -266,7 +267,7 @@ func TestStoreSession_InvalidInput(t *testing.T) {
 	t.Run("empty ID", func(t *testing.T) {
 		// Arrange
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 		session := &Session{ID: ""}
 
 		// Act
@@ -287,7 +288,7 @@ func TestStoreSession_InvalidInput(t *testing.T) {
 func TestGetSession_FromContext(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthService(t)
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 	// Manually cache a session in context (without storing in DB)
 	cachedSession := &Session{
@@ -317,7 +318,7 @@ func TestGetSession_FromCookie_Valid(t *testing.T) {
 	user := createTestUser(t, dao.Queries, "test@example.com")
 
 	// Create and store a session
-	tc1 := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc1 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	session, err := authService.newSession(tc1.Context, &user)
 	if err != nil {
 		t.Fatalf("newSession returned error: %v", err)
@@ -328,7 +329,7 @@ func TestGetSession_FromCookie_Valid(t *testing.T) {
 	}
 
 	// Create a fresh context with only the session cookie (no context cache)
-	tc2 := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc2 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc2.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: session.ID,
@@ -366,7 +367,7 @@ func TestGetSession_Errors(t *testing.T) {
 	t.Run("expired session", func(t *testing.T) {
 		// Arrange
 		authService, dao := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 		// Create a session and store it
 		session, err := authService.newSession(tc.Context, nil)
@@ -398,7 +399,7 @@ func TestGetSession_Errors(t *testing.T) {
 		}
 
 		// Create fresh context with cookie (no cache)
-		tc2 := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc2 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 		tc2.AddCookie(&http.Cookie{
 			Name:  testAuthConfig.SessionCookieName,
 			Value: session.ID,
@@ -419,7 +420,7 @@ func TestGetSession_Errors(t *testing.T) {
 	t.Run("no cookie", func(t *testing.T) {
 		// Arrange
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 		// No cookie added
 
 		// Act
@@ -437,7 +438,7 @@ func TestGetSession_Errors(t *testing.T) {
 	t.Run("invalid session ID", func(t *testing.T) {
 		// Arrange
 		authService, _ := setupAuthService(t)
-		tc := newTestContext(http.MethodGet, "/dashboard", nil)
+		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 		tc.AddCookie(&http.Cookie{
 			Name:  testAuthConfig.SessionCookieName,
 			Value: "non-existent-session-id",
@@ -464,7 +465,7 @@ func TestRegenerateSession(t *testing.T) {
 	user := createTestUser(t, dao.Queries, "test@example.com")
 
 	// Create and store an initial session
-	tc := newTestContext(http.MethodGet, "/dashboard", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	oldSession, err := authService.newSession(tc.Context, nil)
 	if err != nil {
 		t.Fatalf("newSession returned error: %v", err)

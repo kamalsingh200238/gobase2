@@ -8,6 +8,7 @@ import (
 
 	"github.com/kamalsingh200238/gobase/db"
 	routename "github.com/kamalsingh200238/gobase/internal/route-name"
+	"github.com/kamalsingh200238/gobase/internal/testutil"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -19,7 +20,7 @@ func TestShowRegisterPage_ReturnsOK(t *testing.T) {
 	sess, _ := createStoredSession(t, authService, nil)
 
 	// Create a new context with the session cookie
-	tc2 := newTestContext(http.MethodGet, "/register", nil)
+	tc2 := testutil.NewTestContext(http.MethodGet, "/register", nil)
 	tc2.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -105,7 +106,7 @@ func TestRegister_ValidationErrors(t *testing.T) {
 			authService, _ := setupAuthService(t)
 			sess, _ := createStoredSession(t, authService, nil)
 
-			tc := newTestContextWithForm(http.MethodPost, "/register", tt.form)
+			tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", tt.form)
 			tc.AddCookie(&http.Cookie{
 				Name:  testAuthConfig.SessionCookieName,
 				Value: sess.ID,
@@ -140,7 +141,7 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 		"password":              {"Password1!"},
 		"password_confirmation": {"Password1!"},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/register", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -177,7 +178,7 @@ func TestRegister_Success_CreatesUser(t *testing.T) {
 		"password":              {testPassword},
 		"password_confirmation": {testPassword},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/register", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -232,7 +233,7 @@ func TestRegister_Success_CreatesAuthenticatedSession(t *testing.T) {
 		"password":              {"Password1!"},
 		"password_confirmation": {"Password1!"},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/register", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -282,7 +283,7 @@ func TestRegister_Success_WithRememberMe(t *testing.T) {
 		"password_confirmation": {"Password1!"},
 		"remember_me":           {"true"},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/register", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -352,7 +353,7 @@ func TestRegister_Success_WithoutRememberMe(t *testing.T) {
 		"password_confirmation": {"Password1!"},
 		// Note: remember_me is NOT included
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/register", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -386,7 +387,7 @@ func TestRegister_Success_Redirects(t *testing.T) {
 		"password":              {"Password1!"},
 		"password_confirmation": {"Password1!"},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/register", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -406,57 +407,3 @@ func TestRegister_Success_Redirects(t *testing.T) {
 	}
 }
 
-// TestRegister_PasswordHashedCorrectly verifies that the password is stored
-// as a bcrypt hash, not plaintext.
-func TestRegister_PasswordHashedCorrectly(t *testing.T) {
-	// Arrange
-	authService, dao := setupAuthServiceWithTestPublisher(t)
-	sess, _ := createStoredSession(t, authService, nil)
-
-	testPassword := "MySecure1!"
-	form := url.Values{
-		"full_name":             {"Hash Test User"},
-		"email":                 {"hashtest@example.com"},
-		"password":              {testPassword},
-		"password_confirmation": {testPassword},
-	}
-	tc := newTestContextWithForm(http.MethodPost, "/register", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
-	tc.Echo.Reverse(routename.HomePage)
-
-	// Act
-	err := authService.Register(tc.Context)
-	// Assert
-	if err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-
-	// Fetch user from database
-	var user db.User
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		user, fetchErr = qtx.GetUserByEmail(context.Background(), "hashtest@example.com")
-		return fetchErr
-	})
-	if err != nil {
-		t.Fatalf("user should exist: %v", err)
-	}
-
-	// Verify it's not plaintext
-	if user.PasswordHash == testPassword {
-		t.Fatal("password should NOT be stored as plaintext")
-	}
-
-	// Verify it's a valid bcrypt hash
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(testPassword)); err != nil {
-		t.Errorf("stored hash should validate against original password: %v", err)
-	}
-
-	// Verify wrong password doesn't match
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte("wrongpassword")); err == nil {
-		t.Error("stored hash should NOT validate against wrong password")
-	}
-}

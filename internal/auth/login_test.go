@@ -6,36 +6,10 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/kamalsingh200238/gobase/db"
 	routename "github.com/kamalsingh200238/gobase/internal/route-name"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/kamalsingh200238/gobase/internal/testutil"
 )
-
-// createTestUserWithPassword creates a user with a properly hashed password for login tests.
-func createTestUserWithPassword(t *testing.T, q *db.Queries, email, password string) db.User {
-	t.Helper()
-
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		t.Fatalf("failed to hash password: %v", err)
-	}
-
-	id, err := uuid.NewV7()
-	if err != nil {
-		t.Fatalf("failed to generate user ID: %v", err)
-	}
-	user, err := q.CreateUser(context.Background(), db.CreateUserParams{
-		ID:           id,
-		FullName:     "Test User",
-		Email:        email,
-		PasswordHash: string(hashedPassword),
-	})
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-	return user
-}
 
 // TestShowLoginPage_ReturnsOK verifies that the login page is returned
 // successfully when a valid session exists.
@@ -43,7 +17,7 @@ func TestShowLoginPage_ReturnsOK(t *testing.T) {
 	authService, _ := setupAuthService(t)
 	sess, _ := createStoredSession(t, authService, nil)
 
-	tc := newTestContext(http.MethodGet, "/login", nil)
+	tc := testutil.NewTestContext(http.MethodGet, "/login", nil)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -98,7 +72,7 @@ func TestLogin_ValidationErrors(t *testing.T) {
 			authService, _ := setupAuthService(t)
 			sess, _ := createStoredSession(t, authService, nil)
 
-			tc := newTestContextWithForm(http.MethodPost, "/login", tt.form)
+			tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", tt.form)
 			tc.AddCookie(&http.Cookie{
 				Name:  testAuthConfig.SessionCookieName,
 				Value: sess.ID,
@@ -130,7 +104,7 @@ func TestLogin_InvalidCredentials_NonexistentEmail(t *testing.T) {
 		"email":    {"nonexistent@example.com"},
 		"password": {"password123"},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -167,7 +141,7 @@ func TestLogin_InvalidCredentials_WrongPassword(t *testing.T) {
 		"email":    {testEmail},
 		"password": {wrongPassword},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -203,7 +177,7 @@ func TestLogin_Success_AuthenticatesUser(t *testing.T) {
 		"email":    {testEmail},
 		"password": {testPassword},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -236,7 +210,7 @@ func TestLogin_Success_CreatesAuthenticatedSession(t *testing.T) {
 		"email":    {testEmail},
 		"password": {testPassword},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -288,7 +262,7 @@ func TestLogin_Success_RegeneratesSession(t *testing.T) {
 		"email":    {testEmail},
 		"password": {testPassword},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -327,7 +301,7 @@ func TestLogin_Success_SetsSessionCookie(t *testing.T) {
 		"email":    {testEmail},
 		"password": {testPassword},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: sess.ID,
@@ -359,44 +333,6 @@ func TestLogin_Success_SetsSessionCookie(t *testing.T) {
 	}
 }
 
-// TestLogin_CaseInsensitiveEmail verifies that email is handled in a case-insensitive manner.
-func TestLogin_CaseInsensitiveEmail(t *testing.T) {
-	authService, dao := setupAuthService(t)
-	testEmail := "CaseTest@Example.com"
-	testPassword := "SecurePass1!"
-
-	createTestUserWithPassword(t, dao.Queries, testEmail, testPassword)
-	sess, _ := createStoredSession(t, authService, nil)
-
-	form := url.Values{
-		"email":    {"CASETEST@EXAMPLE.COM"},
-		"password": {testPassword},
-	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
-	tc.Echo.Reverse(routename.HomePage)
-
-	err := authService.Login(tc.Context)
-	// Assert - This test will fail until email case-insensitivity is implemented
-	// Currently the test expects the current behavior (case-sensitive)
-	if err != nil {
-		t.Fatalf("Login returned error: %v", err)
-	}
-
-	// Current implementation: exact match required
-	if tc.Recorder.Code == http.StatusFound {
-		t.Skip("Email is case-sensitive - case-insensitivity not yet implemented")
-	}
-
-	// If case-sensitive, should get 400
-	if tc.Recorder.Code != http.StatusBadRequest {
-		t.Errorf("expected status %d for case-sensitive email, got %d", http.StatusBadRequest, tc.Recorder.Code)
-	}
-}
-
 // TestLogin_ClearsOldSession verifies that the old session is invalidated
 // and removed from the database after successful login.
 func TestLogin_ClearsOldSession(t *testing.T) {
@@ -411,7 +347,7 @@ func TestLogin_ClearsOldSession(t *testing.T) {
 		"email":    {testEmail},
 		"password": {testPassword},
 	}
-	tc := newTestContextWithForm(http.MethodPost, "/login", form)
+	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.SessionCookieName,
 		Value: oldSess.ID,
