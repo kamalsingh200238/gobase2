@@ -17,7 +17,7 @@ import (
 func TestShowRegisterPage_ReturnsOK(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	// Create a new context with the session cookie
 	tc2 := testutil.NewTestContext(http.MethodGet, "/register", nil)
@@ -104,7 +104,7 @@ func TestRegister_ValidationErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			authService, _ := setupAuthService(t)
-			sess, _ := createStoredSession(t, authService, nil)
+			sess := NewSessionFactory(t, authService).Create()
 
 			tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", tt.form)
 			tc.AddCookie(&http.Cookie{
@@ -131,9 +131,9 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
 	existingEmail := "existing@example.com"
-	createTestUser(t, dao.Queries, existingEmail)
+	testutil.NewUserFactory(t, dao).WithEmail(existingEmail).Create()
 
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"full_name":             {"New User"},
@@ -168,7 +168,7 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 func TestRegister_Success_CreatesUser(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthServiceWithTestPublisher(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	testEmail := "newuser@example.com"
 	testPassword := "Password1!"
@@ -224,7 +224,7 @@ func TestRegister_Success_CreatesUser(t *testing.T) {
 func TestRegister_Success_CreatesAuthenticatedSession(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthServiceWithTestPublisher(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	testEmail := "sessionuser@example.com"
 	form := url.Values{
@@ -273,7 +273,7 @@ func TestRegister_Success_CreatesAuthenticatedSession(t *testing.T) {
 func TestRegister_Success_WithRememberMe(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthServiceWithTestPublisher(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	testEmail := "rememberme@example.com"
 	form := url.Values{
@@ -344,7 +344,7 @@ func TestRegister_Success_WithRememberMe(t *testing.T) {
 func TestRegister_Success_WithoutRememberMe(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthServiceWithTestPublisher(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"full_name":             {"No Remember User"},
@@ -379,7 +379,7 @@ func TestRegister_Success_WithoutRememberMe(t *testing.T) {
 func TestRegister_Success_Redirects(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthServiceWithTestPublisher(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"full_name":             {"Redirect User"},

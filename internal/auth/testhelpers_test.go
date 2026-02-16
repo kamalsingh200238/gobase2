@@ -11,7 +11,6 @@ import (
 	"github.com/kamalsingh200238/gobase/internal/cfg"
 	"github.com/kamalsingh200238/gobase/internal/testutil"
 	"github.com/kamalsingh200238/gobase/internal/validation"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // -----------------------------------------------------------------------------
@@ -24,10 +23,6 @@ var testAuthConfig = cfg.AuthConfig{
 	RememberCookieName: "test_remember",
 	RememberDuration:   86400,
 }
-
-// testPassword is the plaintext password used for all test users.
-// Tests can use this to authenticate as users created by createTestUser.
-const testPassword = "testpassword123"
 
 // initValidation ensures the custom validators are registered once.
 var initValidation = sync.OnceFunc(func() {
@@ -54,96 +49,92 @@ func setupAuthServiceWithTestPublisher(t *testing.T) (*AuthService, *testutil.Te
 }
 
 // -----------------------------------------------------------------------------
-// Test Data Helpers
+// Session Factory
 // -----------------------------------------------------------------------------
 
-// createStoredSession creates and stores a session in the database.
-func createStoredSession(t *testing.T, authService *AuthService, user *db.User) (*Session, *testutil.TestContext) {
+// SessionFactory builds stored sessions using the builder pattern.
+// Lives in auth package because it needs unexported newSession/storeSession.
+type SessionFactory struct {
+	t           *testing.T
+	authService *AuthService
+	user        *db.User
+}
+
+func NewSessionFactory(t *testing.T, authService *AuthService) *SessionFactory {
 	t.Helper()
+	return &SessionFactory{t: t, authService: authService}
+}
+
+func (f *SessionFactory) ForUser(user *db.User) *SessionFactory {
+	f.user = user
+	return f
+}
+
+// Create stores a session in the database and returns it.
+func (f *SessionFactory) Create() *Session {
+	f.t.Helper()
 	tc := testutil.NewTestContext("GET", "/", nil)
-	sess, err := authService.newSession(tc.Context, user)
+	sess, err := f.authService.newSession(tc.Context, f.user)
 	if err != nil {
-		t.Fatalf("failed to create session: %v", err)
+		f.t.Fatalf("failed to create session: %v", err)
 	}
-	if err := authService.storeSession(tc.Context, sess); err != nil {
-		t.Fatalf("failed to store session: %v", err)
+	if err := f.authService.storeSession(tc.Context, sess); err != nil {
+		f.t.Fatalf("failed to store session: %v", err)
 	}
-	return sess, tc
-}
-
-func createTestUser(t *testing.T, q *db.Queries, email string) db.User {
-	t.Helper()
-	id, err := uuid.NewV7()
-	if err != nil {
-		t.Fatalf("failed to generate user ID: %v", err)
-	}
-
-	// Hash a known password so tests can authenticate
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.DefaultCost)
-	if err != nil {
-		t.Fatalf("failed to hash password: %v", err)
-	}
-
-	user, err := q.CreateUser(context.Background(), db.CreateUserParams{
-		ID:           id,
-		FullName:     "Test User",
-		Email:        email,
-		PasswordHash: string(hashedPassword),
-	})
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-	return user
-}
-
-// createTestUserWithPassword creates a user with a properly hashed password for login tests.
-func createTestUserWithPassword(t *testing.T, q *db.Queries, email, password string) db.User {
-	t.Helper()
-
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		t.Fatalf("failed to hash password: %v", err)
-	}
-
-	id, err := uuid.NewV7()
-	if err != nil {
-		t.Fatalf("failed to generate user ID: %v", err)
-	}
-	user, err := q.CreateUser(context.Background(), db.CreateUserParams{
-		ID:           id,
-		FullName:     "Test User",
-		Email:        email,
-		PasswordHash: string(hashedPassword),
-	})
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-	return user
+	return sess
 }
 
 // -----------------------------------------------------------------------------
-// Session Helpers
+// Remember Token Factory
 // -----------------------------------------------------------------------------
 
-// createRememberToken creates a remember token for a user and returns the raw token.
-func createRememberToken(t *testing.T, dao *testutil.TestDAO, userID uuid.UUID, expiresAt time.Time) string {
+// RememberTokenFactory builds remember tokens using the builder pattern.
+// Lives in auth package because it needs unexported generateRandomToken/hashToken.
+type RememberTokenFactory struct {
+	t         *testing.T
+	dao       *testutil.TestDAO
+	userID    uuid.UUID
+	expiresAt time.Time
+}
+
+func NewRememberTokenFactory(t *testing.T, dao *testutil.TestDAO) *RememberTokenFactory {
 	t.Helper()
+	return &RememberTokenFactory{
+		t:         t,
+		dao:       dao,
+		expiresAt: time.Now().Add(24 * time.Hour),
+	}
+}
+
+func (f *RememberTokenFactory) ForUser(userID uuid.UUID) *RememberTokenFactory {
+	f.userID = userID
+	return f
+}
+
+func (f *RememberTokenFactory) ExpiresAt(t time.Time) *RememberTokenFactory {
+	f.expiresAt = t
+	return f
+}
+
+// Create inserts a remember token into the database and returns the raw token string.
+func (f *RememberTokenFactory) Create() string {
+	f.t.Helper()
 	rawToken, err := generateRandomToken(32)
 	if err != nil {
-		t.Fatalf("failed to generate token: %v", err)
+		f.t.Fatalf("failed to generate token: %v", err)
 	}
 	tokenHash := hashToken(rawToken)
 
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
+	err = f.dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
 		_, err := qtx.CreateRememberToken(context.Background(), db.CreateRememberTokenParams{
 			TokenHash: tokenHash,
-			UserID:    userID,
-			ExpiresAt: expiresAt,
+			UserID:    f.userID,
+			ExpiresAt: f.expiresAt,
 		})
 		return err
 	})
 	if err != nil {
-		t.Fatalf("failed to create remember token: %v", err)
+		f.t.Fatalf("failed to create remember token: %v", err)
 	}
 	return rawToken
 }

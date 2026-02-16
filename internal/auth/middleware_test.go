@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/kamalsingh200238/gobase/db"
 	"github.com/kamalsingh200238/gobase/internal/testutil"
@@ -16,7 +15,7 @@ import (
 // exists, the middleware passes control to the next handler.
 func TestMiddleware_ValidSession_PassesThrough(t *testing.T) {
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
@@ -116,10 +115,10 @@ func TestMiddleware_NoSession_POST_ReturnsPageExpired(t *testing.T) {
 // session has expired but a valid remember token exists, a new session is created.
 func TestMiddleware_ExpiredSession_RememberToken_Refreshes(t *testing.T) {
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "remember-refresh@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("remember-refresh@example.com").Create()
 
 	// Create a valid remember token
-	rawToken := createRememberToken(t, dao, user.ID, time.Now().Add(time.Hour))
+	rawToken := NewRememberTokenFactory(t, dao).ForUser(user.ID).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	// Add expired session cookie (we don't actually need to create the session,
@@ -248,7 +247,7 @@ func TestMiddleware_StaticAsset_NoSessionIssued(t *testing.T) {
 // valid CSRF token proceeds to the next handler.
 func TestMiddleware_CSRF_ValidToken_Passes(t *testing.T) {
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{"_token": {sess.Payload.CSRF}}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/submit", form)
@@ -277,7 +276,7 @@ func TestMiddleware_CSRF_ValidToken_Passes(t *testing.T) {
 // an invalid CSRF token returns a 419 response.
 func TestMiddleware_CSRF_InvalidToken_PageExpired(t *testing.T) {
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{"_token": {"wrong-csrf-token"}}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/submit", form)
@@ -309,7 +308,7 @@ func TestMiddleware_CSRF_InvalidToken_PageExpired(t *testing.T) {
 // for GET requests.
 func TestMiddleware_CSRF_GET_Skipped(t *testing.T) {
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
@@ -338,7 +337,7 @@ func TestMiddleware_CSRF_GET_Skipped(t *testing.T) {
 // the session is accessible via c.Get("session").
 func TestMiddleware_SessionStoredInContext(t *testing.T) {
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{

@@ -15,7 +15,7 @@ import (
 // successfully when a valid session exists.
 func TestShowLoginPage_ReturnsOK(t *testing.T) {
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/login", nil)
 	tc.AddCookie(&http.Cookie{
@@ -70,7 +70,7 @@ func TestLogin_ValidationErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			authService, _ := setupAuthService(t)
-			sess, _ := createStoredSession(t, authService, nil)
+			sess := NewSessionFactory(t, authService).Create()
 
 			tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", tt.form)
 			tc.AddCookie(&http.Cookie{
@@ -98,7 +98,7 @@ func TestLogin_ValidationErrors(t *testing.T) {
 // generic error when email doesn't exist (prevents user enumeration).
 func TestLogin_InvalidCredentials_NonexistentEmail(t *testing.T) {
 	authService, _ := setupAuthService(t)
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"email":    {"nonexistent@example.com"},
@@ -134,8 +134,8 @@ func TestLogin_InvalidCredentials_WrongPassword(t *testing.T) {
 	testPassword := "correctpassword"
 	wrongPassword := "wrongpassword"
 
-	createTestUserWithPassword(t, dao.Queries, testEmail, testPassword)
-	sess, _ := createStoredSession(t, authService, nil)
+	testutil.NewUserFactory(t, dao).WithEmail(testEmail).WithPassword(testPassword).Create()
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"email":    {testEmail},
@@ -170,8 +170,8 @@ func TestLogin_Success_AuthenticatesUser(t *testing.T) {
 	testEmail := "loginuser@example.com"
 	testPassword := "SecurePass1!"
 
-	createTestUserWithPassword(t, dao.Queries, testEmail, testPassword)
-	sess, _ := createStoredSession(t, authService, nil)
+	testutil.NewUserFactory(t, dao).WithEmail(testEmail).WithPassword(testPassword).Create()
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"email":    {testEmail},
@@ -203,8 +203,8 @@ func TestLogin_Success_CreatesAuthenticatedSession(t *testing.T) {
 	testEmail := "sessionlogin@example.com"
 	testPassword := "SecurePass1!"
 
-	user := createTestUserWithPassword(t, dao.Queries, testEmail, testPassword)
-	sess, _ := createStoredSession(t, authService, nil)
+	user := testutil.NewUserFactory(t, dao).WithEmail(testEmail).WithPassword(testPassword).Create()
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"email":    {testEmail},
@@ -254,9 +254,9 @@ func TestLogin_Success_RegeneratesSession(t *testing.T) {
 	testEmail := "regenerate@example.com"
 	testPassword := "SecurePass1!"
 
-	createTestUserWithPassword(t, dao.Queries, testEmail, testPassword)
+	testutil.NewUserFactory(t, dao).WithEmail(testEmail).WithPassword(testPassword).Create()
 
-	sess, _ := createStoredSession(t, authService, nil)
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"email":    {testEmail},
@@ -294,8 +294,8 @@ func TestLogin_Success_SetsSessionCookie(t *testing.T) {
 	testEmail := "cookiesession@example.com"
 	testPassword := "SecurePass1!"
 
-	createTestUserWithPassword(t, dao.Queries, testEmail, testPassword)
-	sess, _ := createStoredSession(t, authService, nil)
+	testutil.NewUserFactory(t, dao).WithEmail(testEmail).WithPassword(testPassword).Create()
+	sess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"email":    {testEmail},
@@ -340,8 +340,8 @@ func TestLogin_ClearsOldSession(t *testing.T) {
 	testEmail := "clearsession@example.com"
 	testPassword := "SecurePass1!"
 
-	user := createTestUserWithPassword(t, dao.Queries, testEmail, testPassword)
-	oldSess, _ := createStoredSession(t, authService, nil)
+	user := testutil.NewUserFactory(t, dao).WithEmail(testEmail).WithPassword(testPassword).Create()
+	oldSess := NewSessionFactory(t, authService).Create()
 
 	form := url.Values{
 		"email":    {testEmail},

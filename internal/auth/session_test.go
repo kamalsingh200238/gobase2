@@ -61,7 +61,7 @@ func TestNewSession(t *testing.T) {
 		// Arrange
 		authService, dao := setupAuthService(t)
 		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
-		user := createTestUser(t, dao.Queries, "test@example.com")
+		user := testutil.NewUserFactory(t, dao).WithEmail("test@example.com").Create()
 
 		// Act
 		session, err := authService.newSession(tc.Context, &user)
@@ -315,7 +315,7 @@ func TestGetSession_FromContext(t *testing.T) {
 func TestGetSession_FromCookie_Valid(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "test@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("test@example.com").Create()
 
 	// Create and store a session
 	tc1 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
@@ -462,7 +462,7 @@ func TestGetSession_Errors(t *testing.T) {
 func TestRegenerateSession(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "test@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("test@example.com").Create()
 
 	// Create and store an initial session
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)

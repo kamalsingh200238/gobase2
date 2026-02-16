@@ -15,7 +15,7 @@ import (
 func TestIssueRememberToken_StoresHashedToken(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "remember@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("remember@example.com").Create()
 	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	// Act
@@ -58,7 +58,7 @@ func TestIssueRememberToken_StoresHashedToken(t *testing.T) {
 func TestIssueRememberToken_SetsCookieCorrectly(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "cookie@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("cookie@example.com").Create()
 	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	// Act
@@ -95,7 +95,7 @@ func TestIssueRememberToken_SetsCookieCorrectly(t *testing.T) {
 func TestIssueRememberToken_TokenExpiry(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "expiry@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("expiry@example.com").Create()
 	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	beforeIssue := time.Now()
@@ -141,10 +141,10 @@ func TestIssueRememberToken_TokenExpiry(t *testing.T) {
 func TestRefreshSession_ValidToken_CreatesSession(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "refresh@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("refresh@example.com").Create()
 
 	// Create a valid remember token
-	rawToken := createRememberToken(t, dao, user.ID, time.Now().Add(time.Hour))
+	rawToken := NewRememberTokenFactory(t, dao).ForUser(user.ID).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
@@ -188,11 +188,11 @@ func TestRefreshSession_ValidToken_CreatesSession(t *testing.T) {
 func TestRefreshSession_ValidToken_RotatesToken(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "rotate@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("rotate@example.com").Create()
 
 	// Create a valid remember token
 	originalExpiry := time.Now().Add(24 * time.Hour)
-	rawToken := createRememberToken(t, dao, user.ID, originalExpiry)
+	rawToken := NewRememberTokenFactory(t, dao).ForUser(user.ID).ExpiresAt(originalExpiry).Create()
 	oldTokenHash := hashToken(rawToken)
 
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
@@ -247,11 +247,11 @@ func TestRefreshSession_ValidToken_RotatesToken(t *testing.T) {
 func TestRefreshSession_MaintainsOriginalExpiry(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "expiry-maintain@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("expiry-maintain@example.com").Create()
 
 	// Create a token with a specific expiry
 	originalExpiry := time.Now().Add(7 * 24 * time.Hour) // 7 days from now
-	rawToken := createRememberToken(t, dao, user.ID, originalExpiry)
+	rawToken := NewRememberTokenFactory(t, dao).ForUser(user.ID).ExpiresAt(originalExpiry).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 	tc.AddCookie(&http.Cookie{
@@ -325,7 +325,7 @@ func TestRefreshSession_InvalidToken_ClearsCookies(t *testing.T) {
 func TestRefreshSession_ExpiredToken_ClearsCookies(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
-	user := createTestUser(t, dao.Queries, "expired@example.com")
+	user := testutil.NewUserFactory(t, dao).WithEmail("expired@example.com").Create()
 
 	// Create a token that has already expired
 	// Note: We can't actually create an expired token via the helper since the DB query
