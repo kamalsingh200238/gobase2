@@ -33,6 +33,7 @@ func AssertCookieCleared(t testing.TB, tc *TestContext, name string) {
 	cookie := tc.GetCookie(name)
 	if cookie == nil {
 		t.Fatalf("expected cookie %q to be set (for clearing)", name)
+		return
 	}
 	if cookie.MaxAge != -1 {
 		t.Errorf("expected cookie %q MaxAge to be -1, got %d", name, cookie.MaxAge)
