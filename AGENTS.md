@@ -2,7 +2,7 @@
 
 This repository is a Go-based full-stack web application starter kit (inspired by Laravel) using Templ for server-side rendering, Vite for frontend asset bundling, HTMX for interactivity, and Tailwind CSS for styling.
 
-See `plans/MASTER_PLAN.md` for the full feature roadmap and progress tracker.
+See `.claude/plans/MASTER_PLAN.md` for the full feature roadmap and progress tracker.
 
 ## 1. Build, Test, and Lint Commands
 
@@ -64,14 +64,14 @@ pkg/ui/               -- All templ components:
 db/                   -- sqlc-generated code, migrations, SQL queries
 resources/            -- Frontend source (Vite root): CSS, TypeScript
 deploy/               -- Deployment configs (Prometheus, Grafana dashboards)
-plans/                -- Design documents and roadmap
-rules/                -- Agent coding rules (referenced by opencode.json)
+.claude/plans/        -- Design documents and roadmap
+.claude/rules/        -- Coding rules (permissions, testing, HTTP responses)
 ```
 
 ### Request Flow
 1. HTTP Request → Echo → Security Headers → Request ID → Request Logger → Session Middleware → Rate Limiter
 2. Route match → Auth guard (`RequireAuth`/`RequireGuest`) → Permission check (`RequirePermission`) → Handler
-3. Handler uses `internal/response/` for HTMX-aware responses (see `rules/http-handler-responses.md`)
+3. Handler uses `internal/response/` for HTMX-aware responses (see `.claude/rules/http-handler-responses.md`)
 4. State changes publish events via `pkg/event/` → Redis (asynq)
 5. Worker process consumes events → sends emails, runs cleanup jobs
 
@@ -94,7 +94,7 @@ rules/                -- Agent coding rules (referenced by opencode.json)
 - **Error Handling:**
   - Return errors to the caller.
   - Wrap errors with context if helpful, but prefer structured logging at the handling point.
-  - HTTP handlers MUST use `internal/response/` helpers, never raw `return err` (see `rules/http-handler-responses.md`).
+  - HTTP handlers MUST use `internal/response/` helpers, never raw `return err` (see `.claude/rules/http-handler-responses.md`).
 - **Database:**
   - Use `sqlc` for type-safe SQL generation (`sqlc.yaml`).
   - Run `make format` to lint SQL files with `sqlfluff`.
@@ -106,7 +106,7 @@ rules/                -- Agent coding rules (referenced by opencode.json)
   - Create handler functions in `pkg/email/` or relevant package.
   - Register handlers in `cmd/worker/main.go`.
 - **Permissions:**
-  - Check permissions via `HasPermission(ctx, "resource.action")` (see `rules/permissions.md`).
+  - Check permissions via `HasPermission(ctx, "resource.action")` (see `.claude/rules/permissions.md`).
   - Protect routes with `RequirePermission("resource.action")` middleware.
   - Use `HasPermission` / `HasRole` templ helpers for conditional UI rendering.
   - Permission format: `resource.action` (e.g., `users.create`, `posts.delete`).
@@ -132,7 +132,7 @@ rules/                -- Agent coding rules (referenced by opencode.json)
 
 ### Testing
 - **Infrastructure:** testcontainers-go provides ephemeral Postgres per test suite. No docker-compose required for `make test`.
-- **Isolation:** Every test runs in a transaction; `t.Cleanup()` rolls it back via savepoint. See `rules/testing.md`.
+- **Isolation:** Every test runs in a transaction; `t.Cleanup()` rolls it back via savepoint. See `.claude/rules/testing.md`.
 - **Factories:** Use `testutil.NewUserFactory(t, dao)`, `testutil.NewSessionFactory(t, dao)` etc. for test data. Builder pattern with sensible defaults.
 - **Assertions:** Use stdlib `testing` -- no testify. Use `testutil.Assert*` helpers for common checks.
 - **Email testing:** Use `testutil.MailCapture` to assert emails sent without SMTP.
@@ -149,10 +149,10 @@ rules/                -- Agent coding rules (referenced by opencode.json)
 
 ## 4. Workflow for Agents
 1. **Explore:** Always check `Makefile` and `package.json` for custom scripts.
-2. **Plan:** For multi-step features, check `plans/` for design documents and `plans/MASTER_PLAN.md` for the roadmap.
+2. **Plan:** For multi-step features, check `.claude/plans/` for design documents and `.claude/plans/MASTER_PLAN.md` for the roadmap.
 3. **Test first:** Run existing tests before making changes. Write tests for new code.
 4. **Verify:** Before submitting changes, run `make format` and `make test`.
 5. **UI Changes:** If modifying `.templ` files, run `make format` to regenerate/format and `make build` to check compilation.
 6. **DB Changes:** If adding tables/queries, create migration via `make dbmate-new name=xyz`, update `db/queries/*.sql`, then run `sqlc generate`.
 7. **Queue Changes:** If adding new event types, update `pkg/event/types.go`, create publisher method, create handler, register in `cmd/worker/main.go`.
-8. **Rules:** Check `rules/*.md` for coding rules that must be followed (HTTP responses, testing patterns, permissions).
+8. **Rules:** Check `.claude/rules/*.md` for coding rules that must be followed (HTTP responses, testing patterns, permissions).
