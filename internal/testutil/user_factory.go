@@ -22,6 +22,7 @@ type UserFactory struct {
 // NewUserFactory creates a factory with defaults: random email, "testpassword123", "Test User".
 func NewUserFactory(t testing.TB, dao *TestDAO) *UserFactory {
 	t.Helper()
+	// TODO: Add maybe faker???
 	return &UserFactory{
 		t:        t,
 		dao:      dao,

@@ -422,4 +422,3 @@ func TestClearAuthCookies_BothCleared(t *testing.T) {
 		t.Error("remember cookie value should be empty")
 	}
 }
-

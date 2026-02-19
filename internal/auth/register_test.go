@@ -406,4 +406,3 @@ func TestRegister_Success_Redirects(t *testing.T) {
 		t.Errorf("expected redirect status %d, got %d", http.StatusFound, tc.Recorder.Code)
 	}
 }
-
