@@ -35,9 +35,10 @@ type Session struct {
 
 // Payload holds session data including CSRF token and flash messages (toasts).
 type Payload struct {
-	CSRF   string
-	Data   map[string]any
-	Toasts map[string]toast.Toast
+	CSRF        string
+	IntendedURL string // set by RequireAuth, consumed by Login for post-login redirect
+	Data        map[string]any
+	Toasts      map[string]toast.Toast
 }
 
 // HashedID returns a truncated hash of the session ID for safe logging.

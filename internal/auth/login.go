@@ -122,6 +122,9 @@ func (a *AuthService) Login(c echo.Context) error {
 		return response.InternalServerError(c)
 	}
 
+	// Capture intended URL before regenerateSession destroys the old session
+	intendedURL := sess.Payload.IntendedURL
+
 	if err := a.regenerateSession(c, &user); err != nil {
 		subLogger.Error().Err(err).Msg("failed to regenerate session after login")
 		return response.InternalServerError(c)
@@ -131,5 +134,10 @@ func (a *AuthService) Login(c echo.Context) error {
 		Str("user_id", user.ID.String()).
 		Msg("user logged in successfully")
 
-	return response.Redirect(c, c.Echo().Reverse(routename.HomePage))
+	redirectTo := c.Echo().Reverse(routename.HomePage)
+	if isValidIntendedURL(intendedURL) {
+		redirectTo = intendedURL
+	}
+
+	return response.Redirect(c, redirectTo)
 }
