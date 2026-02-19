@@ -22,8 +22,12 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 | Queue Worker | Done | Separate binary, consumes events, sends emails |
 | Email Sending | Done | SMTP with TLS/non-TLS, templ-rendered HTML bodies |
 | Email Components | Done | Full inline-styled component library (layout, button, panel, table, typography, lists) |
-| Auth Tests | Done | ~50 tests covering login, register, session, CSRF, middleware, remember tokens |
+| Logout | Done | Handler, route, 4 tests covering session/cookie/token clearing + redirect |
+| Auth Tests | Done | ~50 tests covering login, register, logout, session, CSRF, middleware, remember tokens |
 | Test Isolation | Done | Transaction-per-test with savepoint rollback via `testutil.TestDAO` |
+| Test Factories | Done | UserFactory (testutil), SessionFactory + RememberTokenFactory (auth testhelpers) |
+| Test Assertions | Done | AssertStatus, AssertCookieExists, AssertCookieCleared, AssertRedirect, AssertBodyContains, AssertBodyNotContains |
+| Testcontainers | Done | Ephemeral Postgres 18 + Redis 8, auto-migrations, shared per test package |
 | Frontend Stack | Done | Vite 7 + Tailwind v4 + HTMX 2 + Alpine.js + Web Awesome beta |
 | Dev Infrastructure | Done | docker-compose (Postgres 18, Redis 8, Mailpit, dbmate), air live reload |
 | Config Management | Done | `caarlos0/env` struct tags, `.env` file support, separate app/worker configs |
@@ -41,7 +45,6 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 | Password Reset | Partial | Route names defined, UI components exist | Handler functions, route registration |
 | Update Password | Partial | Dialog component exists, route name defined | Handler function, route registration |
 | Email Verification | Partial | `email_verified_at` DB column, event data has `EmailVerificationLink` field | Everything else (handler, route, token, email template) |
-| Logout | Partial | Route name defined, `ClearAuthCookies()` method exists | Handler function, route registration |
 | Error Pages | Partial | 403, 500 pages exist as stubs | Proper styling, 404 page, 419 page. ForbiddenPage title bug ("Internal Server Error") |
 
 ### What Is Completely Missing
@@ -112,8 +115,8 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 
 ### 0.3 Test Factories
 
-- [ ] Create `internal/testutil/factory.go`:
-  - [ ] `UserFactory` -- builder pattern:
+- [-] Create `internal/testutil/factory.go`:
+  - [x] `UserFactory` -- builder pattern (in `internal/testutil/user_factory.go`):
     ```go
     user := testutil.NewUserFactory(t, dao).
         WithEmail("test@example.com").
@@ -122,20 +125,20 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
         EmailVerified().
         Create()
     ```
-  - [ ] `SessionFactory` -- create authenticated/guest sessions with sensible defaults
-  - [ ] `RememberTokenFactory` -- create remember tokens with raw+hashed pairs
+  - [x] `SessionFactory` -- create authenticated/guest sessions with sensible defaults (in `internal/auth/testhelpers_test.go`, uses unexported session helpers)
+  - [x] `RememberTokenFactory` -- create remember tokens with raw+hashed pairs (in `internal/auth/testhelpers_test.go`, uses unexported token helpers)
   - [ ] `PasswordResetTokenFactory` -- create reset tokens
-  - [ ] All factories use `t.Helper()` and fail on error
+  - [x] All factories use `t.Helper()` and fail on error
 
 ### 0.4 Test Assertion Helpers
 
-- [ ] Create `internal/testutil/assertions.go`:
-  - [ ] `AssertStatus(t, recorder, expectedStatus)` -- check HTTP status code
-  - [ ] `AssertCookieExists(t, recorder, cookieName)` -- check cookie presence
-  - [ ] `AssertCookieAbsent(t, recorder, cookieName)` -- check cookie cleared
-  - [ ] `AssertRedirect(t, recorder, expectedURL)` -- check redirect location
-  - [ ] `AssertContains(t, body, substring)` -- check response body
-  - [ ] `AssertNotContains(t, body, substring)`
+- [-] Create `internal/testutil/assertions.go`:
+  - [x] `AssertStatus(t, recorder, expectedStatus)` -- check HTTP status code
+  - [x] `AssertCookieExists(t, tc, cookieName)` -- check cookie presence
+  - [x] `AssertCookieCleared(t, tc, cookieName)` -- check cookie cleared (named `AssertCookieCleared`)
+  - [x] `AssertRedirect(t, recorder, expectedStatus)` -- check redirect status
+  - [x] `AssertBodyContains(t, rec, substring)` -- check response body (named `AssertBodyContains`)
+  - [x] `AssertBodyNotContains(t, rec, substring)` (named `AssertBodyNotContains`)
   - [ ] `AssertJSONPath(t, body, path, expected)` -- for JSON responses (future API use)
 
 ### 0.5 Email Test Helpers
@@ -150,7 +153,7 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 ### 0.6 Migrate Existing Tests
 
 - [x] Update all `internal/auth/*_test.go` to use testcontainer instead of docker-compose
-- [ ] Update `testhelpers_test.go` to use new factories where appropriate
+- [x] Update `testhelpers_test.go` to use factory pattern (SessionFactory, RememberTokenFactory implemented in `testhelpers_test.go`)
 - [x] Run all existing tests -- must pass with zero changes to test logic
 - [x] Verify `make test` works without running `docker compose up` first
 
@@ -176,14 +179,14 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 
 ### 1.1 Logout
 
-- [ ] Create `Logout` handler in `internal/auth/`:
-  - [ ] Accept `POST /auth/logout` only (state-changing)
-  - [ ] Delete current session from DB
-  - [ ] Delete remember token (hash cookie value, delete by token_hash)
-  - [ ] Call `ClearAuthCookies()`
-  - [ ] HTMX-aware redirect to login page
-- [ ] Register route in `internal/server/routes.go`
-- [ ] Tests: `TestLogout_ClearsSession`, `TestLogout_ClearsRememberToken`, `TestLogout_ClearsCookies`, `TestLogout_RedirectsToLogin`, `TestLogout_HTMX_UsesHXRedirect`
+- [x] Create `Logout` handler in `internal/auth/logout.go`:
+  - [x] Accept `POST /auth/logout` only (state-changing)
+  - [x] Delete current session from DB
+  - [x] Delete remember token (hash cookie value, delete by token_hash)
+  - [x] Call `ClearAuthCookies()`
+  - [x] HTMX-aware redirect to login page
+- [x] Register route in `internal/server/routes.go`
+- [x] Tests: `TestLogout_Success_ClearsSession`, `TestLogout_Success_ClearsRememberToken`, `TestLogout_Success_ClearsCookies`, `TestLogout_Success_RedirectsToLogin`
 
 ### 1.2 Forgot Password Flow
 
