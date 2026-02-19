@@ -17,14 +17,17 @@ func (s *Server) registerRoutes() error {
 
 	s.e.Use(authService.SessionMiddleware)
 
-	s.e.GET("/", showHomePage).Name = routename.HomePage
+	// Auth-required routes
+	authGroup := s.e.Group("", authService.RequireAuth)
+	authGroup.GET("/", showHomePage).Name = routename.HomePage
+	authGroup.POST("/auth/logout", authService.Logout).Name = routename.AuthLogout
 
-	s.e.GET("/auth/register", authService.ShowRegisterPage).Name = routename.AuthRegisterPage
-	s.e.POST("/auth/register", authService.Register).Name = routename.AuthRegister
-
-	s.e.GET("/auth/login", authService.ShowLoginPage).Name = routename.AuthLoginPage
-	s.e.POST("/auth/login", authService.Login).Name = routename.AuthLogin
-	s.e.POST("/auth/logout", authService.Logout).Name = routename.AuthLogout
+	// Guest-only routes
+	guestGroup := s.e.Group("", authService.RequireGuest)
+	guestGroup.GET("/auth/register", authService.ShowRegisterPage).Name = routename.AuthRegisterPage
+	guestGroup.POST("/auth/register", authService.Register).Name = routename.AuthRegister
+	guestGroup.GET("/auth/login", authService.ShowLoginPage).Name = routename.AuthLoginPage
+	guestGroup.POST("/auth/login", authService.Login).Name = routename.AuthLogin
 
 	addr := fmt.Sprintf("%s:%d", s.config.ServerCfg.Host, s.config.ServerCfg.Port)
 	return s.e.Start(addr)
