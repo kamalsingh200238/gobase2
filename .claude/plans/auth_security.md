@@ -45,7 +45,6 @@ We need a dedicated table to manage "Remember Me" tokens. This separates long-te
 | `token_hash` | `TEXT` | `NOT NULL, UNIQUE` | SHA256 hash of the raw token. **Never store the raw token.** |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | Expiration time (e.g., 30 days from creation). |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Audit timestamp. |
-| `last_used_at` | `TIMESTAMPTZ` | `NULLABLE` | Audit timestamp for usage analysis. |
 
 The cookie value is the raw token.
 
@@ -96,7 +95,6 @@ This logic runs on every request.
         1.  **Rotate remember token:** Delete the old token row (or update it in-place) and issue a new `raw_token_new`.
             *   Store `SHA256(raw_token_new)` in DB with the same `expires_at` (do not extend indefinitely).
             *   Set a new `remember_token` cookie.
-            *   Update `last_used_at`.
         2.  **Rotate session:** Create a brand new short-lived session for the user and destroy any previous session.
         3.  **Rotate CSRF:** Generate a new CSRF token in the new session.
     *   **If invalid/expired:**

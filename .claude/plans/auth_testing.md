@@ -46,7 +46,7 @@ internal/auth/
 | `TestNewSession_GuestSession` | `newSession(c, nil)` → `UserID=nil`, CSRF populated, `ExpiresAt` in future |
 | `TestNewSession_AuthenticatedSession` | `newSession(c, &user)` → `UserID` set, IP/UserAgent captured |
 | `TestStoreSession_CreatesNew` | New session → persisted to `sessions` table, cookie set |
-| `TestStoreSession_UpdatesExisting` | Store existing → `last_activity` updated, no duplicate row |
+| `TestStoreSession_UpdatesExisting` | Store existing → `updated_at` updated, no duplicate row |
 | `TestStoreSession_NilSession_ReturnsError` | `storeSession(c, nil)` → error |
 | `TestStoreSession_EmptyID_ReturnsError` | Session with `ID=""` → error |
 | `TestGetSession_FromContext` | Session already in `c.Get("session")` → returns without DB call |

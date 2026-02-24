@@ -14,7 +14,8 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 |---|---|---|
 | Session Management | Done | OWASP-compliant, server-side in Postgres, CSRF synchronizer token pattern, token rotation |
 | Registration | Done | bcrypt, strong password validation, anti-enumeration, remember-me at signup |
-| Login | Done | Session fixation protection, CSRF validation, session regeneration |
+| Login | Done | Session fixation protection, CSRF validation, session regeneration, intended URL redirect |
+| Auth Guards | Done | RequireAuth (with intended URL), RequireGuest, route group protection |
 | Remember Me | Done | SHA-256 hashed storage, token rotation on use, hard absolute expiry |
 | CSRF Protection | Done | Constant-time comparison, header + form field support, auto guest sessions |
 | Database Layer | Done | sqlc + pgxpool, `TxRunner` abstraction, savepoint-based test isolation |
@@ -51,7 +52,7 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 
 | Area | Impact |
 |---|---|
-| Auth guard middleware (`RequireAuth`, `RequireGuest`) | All routes publicly accessible |
+| ~~Auth guard middleware (`RequireAuth`, `RequireGuest`)~~ | ~~All routes publicly accessible~~ (DONE — guards + route groups implemented) |
 | Roles & Permissions (RBAC) | No authorization whatsoever |
 | Rate Limiting | Vulnerable to brute-force on auth endpoints |
 | Health Check Endpoints | Cannot deploy behind load balancers |
@@ -264,30 +265,35 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 
 ### 1.6 Auth Guard Middleware
 
-- [ ] Create `RequireAuth` middleware in `internal/auth/`:
-  - [ ] Check `session.UserID != nil`
-  - [ ] If not authenticated:
-    - [ ] Store intended URL in session (`session.Data["intended_url"]`)
-    - [ ] HTMX: return 401 with HX-Redirect to login
-    - [ ] Standard: 302 redirect to login
-  - [ ] If authenticated: call `next(c)`
-- [ ] Create `RequireGuest` middleware:
-  - [ ] Check `session.UserID == nil`
-  - [ ] If authenticated: redirect to home/dashboard
-  - [ ] If guest: call `next(c)`
+- [x] Create `RequireAuth` middleware in `internal/auth/guards.go`:
+  - [x] Check `session.UserID != nil`
+  - [x] If not authenticated:
+    - [x] Store intended URL in session payload (`IntendedURL` field)
+    - [x] 302 redirect to login
+  - [x] If authenticated: call `next(c)`
+  - [x] Handle nil session (no session at all)
+- [x] Create `RequireGuest` middleware:
+  - [x] Check `session.UserID == nil`
+  - [x] If authenticated: redirect to home/dashboard
+  - [x] If guest: call `next(c)`
+  - [x] Handle nil session (treated as guest)
 - [ ] Create `RequireVerifiedEmail` middleware:
   - [ ] Check `user.EmailVerifiedAt != nil`
   - [ ] If not verified: redirect to "please verify your email" page
-- [ ] Implement post-login redirect:
-  - [ ] After successful login, check `session.Data["intended_url"]`
-  - [ ] If present: redirect there and clear it
-  - [ ] If absent: redirect to home/dashboard
+- [x] Implement post-login redirect:
+  - [x] After successful login, check `session.Payload.IntendedURL`
+  - [x] Validate with `isValidIntendedURL` (prevents open redirect)
+  - [x] If valid: redirect there
+  - [x] If absent/invalid: redirect to home/dashboard
+- [x] Tests: RequireAuth (authenticated, guest, nil session, intended URL persistence), RequireGuest (guest, authenticated, nil session), intended URL redirect after login, external URL rejection, isValidIntendedURL
 
 ### 1.7 Route Protection
 
-- [ ] Update `internal/server/routes.go`:
-  - [ ] Guest-only routes (RequireGuest): `/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/password-reset`
-  - [ ] Auth-required routes (RequireAuth): `/` (home/dashboard), `/auth/logout`, `/auth/update-password`, `/auth/resend-verification`
+- [x] Update `internal/server/routes.go`:
+  - [x] Guest-only routes (RequireGuest group): `/auth/login`, `/auth/register`
+  - [x] Auth-required routes (RequireAuth group): `/` (home/dashboard), `/auth/logout`
+  - [ ] Add remaining guest routes when implemented: `/auth/forgot-password`, `/auth/password-reset`
+  - [ ] Add remaining auth routes when implemented: `/auth/update-password`, `/auth/resend-verification`
   - [ ] Public routes: `/healthz`, `/readyz`, `/static/*`
 - [ ] Verify HTMX flows still work correctly with middleware (test 401/302 handling)
 
@@ -1075,7 +1081,7 @@ Phase 4: Queue & Email System ─> Phase 5: Security (email templates)
 | `internal/auth/password_reset.go` | 1 | Password reset handlers |
 | `internal/auth/update_password.go` | 1 | Update password handler |
 | `internal/auth/email_verification.go` | 1 | Email verification handlers |
-| `internal/auth/guards.go` | 1 | RequireAuth, RequireGuest, RequireVerifiedEmail middleware |
+| `internal/auth/guards.go` | 1 | ~~RequireAuth, RequireGuest~~ (DONE), RequireVerifiedEmail middleware |
 | `internal/authz/authz.go` | 2 | Authorization service |
 | `internal/authz/middleware.go` | 2 | RequirePermission, RequireRole middleware |
 | `internal/authz/helpers.go` | 2 | HasPermission, HasRole templ helpers |
