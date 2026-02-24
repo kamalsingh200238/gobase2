@@ -17,7 +17,8 @@ CREATE TABLE sessions (
     ip_address text,
     user_agent text,
     payload text NOT NULL,
-    last_activity timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL
 );
 
@@ -28,8 +29,7 @@ CREATE TABLE remember_tokens (
     user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     token_hash text NOT NULL UNIQUE,
     expires_at timestamptz NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    last_used_at timestamptz
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_remember_tokens_token_hash ON remember_tokens (token_hash);
@@ -38,7 +38,8 @@ CREATE INDEX idx_remember_tokens_user_id ON remember_tokens (user_id);
 CREATE TABLE password_reset_tokens (
     token_hash text PRIMARY KEY,
     user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    expires_at timestamptz NOT NULL
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 
 -- migrate:down

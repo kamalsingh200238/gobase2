@@ -14,25 +14,26 @@ type PasswordResetToken struct {
 	TokenHash string
 	UserID    uuid.UUID
 	ExpiresAt time.Time
+	CreatedAt time.Time
 }
 
 type RememberToken struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	TokenHash  string
-	ExpiresAt  time.Time
-	CreatedAt  time.Time
-	LastUsedAt *time.Time
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	TokenHash string
+	ExpiresAt time.Time
+	CreatedAt time.Time
 }
 
 type Session struct {
-	ID           string
-	UserID       *uuid.UUID
-	IpAddress    *string
-	UserAgent    *string
-	Payload      string
-	LastActivity time.Time
-	ExpiresAt    time.Time
+	ID        string
+	UserID    *uuid.UUID
+	IpAddress *string
+	UserAgent *string
+	Payload   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	ExpiresAt time.Time
 }
 
 type User struct {

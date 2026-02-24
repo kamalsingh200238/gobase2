@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 )
@@ -13,8 +14,25 @@ import (
 // TxRunner defines the interface for running database transactions.
 // This abstraction allows services to work with both real connections (DAO)
 // and test doubles (TestDAO with savepoints for fast rollback).
+//
+// The closure receives a derived context that carries the active transaction.
+// Nested WithTransaction calls using that context automatically use savepoints
+// instead of starting a new top-level transaction.
 type TxRunner interface {
-	WithTransaction(ctx context.Context, fn func(qtx *Queries) error) error
+	WithTransaction(ctx context.Context, fn func(ctx context.Context, qtx *Queries) error) error
+}
+
+// txContextKey is an unexported struct used as the context key for storing
+// the active pgx.Tx. Using an unexported type guarantees no other package
+// can collide with this key.
+type txContextKey struct{}
+
+// txFromContext returns the active pgx.Tx stored in the context, if any.
+func txFromContext(ctx context.Context) pgx.Tx {
+	if tx, ok := ctx.Value(txContextKey{}).(pgx.Tx); ok {
+		return tx
+	}
+	return nil
 }
 
 type DAO struct {
@@ -41,12 +59,20 @@ func (d *DAO) Close() {
 	d.Pool.Close()
 }
 
-func (d *DAO) WithTransaction(ctx context.Context, fn func(qtx *Queries) error) error {
+func (d *DAO) WithTransaction(ctx context.Context, fn func(ctx context.Context, qtx *Queries) error) error {
+	// Nested call: reuse existing transaction via pgx's built-in savepoint support.
+	// pgx's tx.Begin() issues SAVEPOINT, Commit() issues RELEASE SAVEPOINT,
+	// and Rollback() issues ROLLBACK TO SAVEPOINT — all handled internally.
+	if parentTx := txFromContext(ctx); parentTx != nil {
+		return d.withSavepoint(ctx, parentTx, fn)
+	}
+
 	tx, err := d.Pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("error in starting transaction: %w", err)
 	}
 
+	txCtx := context.WithValue(ctx, txContextKey{}, tx)
 	qtx := d.Queries.WithTx(tx)
 
 	defer func() {
@@ -58,7 +84,7 @@ func (d *DAO) WithTransaction(ctx context.Context, fn func(qtx *Queries) error) 
 		}
 	}()
 
-	err = fn(qtx)
+	err = fn(txCtx, qtx)
 	if err != nil {
 		if rbErr := tx.Rollback(ctx); rbErr != nil {
 			return fmt.Errorf("transaction failed: %v, rollback failed: %w", err, rbErr)
@@ -68,6 +94,43 @@ func (d *DAO) WithTransaction(ctx context.Context, fn func(qtx *Queries) error) 
 
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return nil
+}
+
+func (d *DAO) withSavepoint(
+	ctx context.Context,
+	parentTx pgx.Tx,
+	fn func(ctx context.Context, qtx *Queries) error,
+) error {
+	sp, err := parentTx.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("error creating savepoint: %w", err)
+	}
+
+	spCtx := context.WithValue(ctx, txContextKey{}, sp)
+	qtx := d.Queries.WithTx(sp)
+
+	defer func() {
+		if p := recover(); p != nil {
+			if err := sp.Rollback(ctx); err != nil {
+				log.Error().Err(err).Msg("failed to rollback savepoint during panic")
+			}
+			panic(p)
+		}
+	}()
+
+	err = fn(spCtx, qtx)
+	if err != nil {
+		if rbErr := sp.Rollback(ctx); rbErr != nil {
+			return fmt.Errorf("savepoint failed: %v, rollback failed: %w", err, rbErr)
+		}
+		return err
+	}
+
+	if err = sp.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to release savepoint: %w", err)
 	}
 
 	return nil

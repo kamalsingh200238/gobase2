@@ -49,3 +49,12 @@ WHERE
 DELETE FROM password_reset_tokens
 WHERE
     token_hash = $1;
+
+-- name: CountPasswordResetTokensSince :one
+SELECT count(*)
+FROM
+    password_reset_tokens AS prt
+INNER JOIN users AS u ON prt.user_id = u.id
+WHERE
+    u.email = $1
+    AND prt.created_at > $2;

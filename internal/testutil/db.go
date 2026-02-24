@@ -25,7 +25,7 @@ type TestDAO struct {
 }
 
 // WithTransaction creates a savepoint instead of a real transaction.
-func (d *TestDAO) WithTransaction(ctx context.Context, fn func(qtx *db.Queries) error) error {
+func (d *TestDAO) WithTransaction(ctx context.Context, fn func(ctx context.Context, qtx *db.Queries) error) error {
 	d.savepointCount++
 	sp := fmt.Sprintf("sp_%d", d.savepointCount)
 
@@ -42,7 +42,7 @@ func (d *TestDAO) WithTransaction(ctx context.Context, fn func(qtx *db.Queries) 
 		}
 	}()
 
-	if err := fn(d.Queries.WithTx(d.tx)); err != nil {
+	if err := fn(ctx, d.Queries.WithTx(d.tx)); err != nil {
 		if _, rbErr := d.tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+sp); rbErr != nil {
 			d.t.Logf("failed to rollback savepoint %s: %v", sp, rbErr)
 		}

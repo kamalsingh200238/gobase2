@@ -71,9 +71,9 @@ func (f *UserFactory) Create() db.User {
 	}
 
 	var user db.User
-	if err := f.dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
+	if err := f.dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
 		var err error
-		user, err = qtx.CreateUser(context.Background(), db.CreateUserParams{
+		user, err = qtx.CreateUser(ctx, db.CreateUserParams{
 			ID:           userID,
 			FullName:     f.fullName,
 			Email:        email,

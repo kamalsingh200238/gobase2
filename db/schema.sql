@@ -1,6 +1,6 @@
 \restrict dbmate
 
--- Dumped from database version 18.0 (Debian 18.0-1.pgdg13+3)
+-- Dumped from database version 18.2 (Debian 18.2-1.pgdg13+1)
 -- Dumped by pg_dump version 18.1
 
 SET statement_timeout = 0;
@@ -26,7 +26,8 @@ SET default_table_access_method = heap;
 CREATE TABLE public.password_reset_tokens (
     token_hash text NOT NULL,
     user_id uuid NOT NULL,
-    expires_at timestamp with time zone NOT NULL
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -39,8 +40,7 @@ CREATE TABLE public.remember_tokens (
     user_id uuid NOT NULL,
     token_hash text NOT NULL,
     expires_at timestamp with time zone NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    last_used_at timestamp with time zone
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -63,7 +63,8 @@ CREATE TABLE public.sessions (
     ip_address text,
     user_agent text,
     payload text NOT NULL,
-    last_activity timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL
 );
 

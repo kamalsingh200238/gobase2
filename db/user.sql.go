@@ -12,13 +12,35 @@ import (
 	"github.com/google/uuid"
 )
 
+const countPasswordResetTokensSince = `-- name: CountPasswordResetTokensSince :one
+SELECT count(*)
+FROM
+    password_reset_tokens AS prt
+INNER JOIN users AS u ON prt.user_id = u.id
+WHERE
+    u.email = $1
+    AND prt.created_at > $2
+`
+
+type CountPasswordResetTokensSinceParams struct {
+	Email     string
+	CreatedAt time.Time
+}
+
+func (q *Queries) CountPasswordResetTokensSince(ctx context.Context, arg CountPasswordResetTokensSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPasswordResetTokensSince, arg.Email, arg.CreatedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createPasswordResetToken = `-- name: CreatePasswordResetToken :one
 INSERT INTO
 password_reset_tokens (token_hash, user_id, expires_at)
 VALUES
 ($1, $2, $3)
 RETURNING
-    token_hash, user_id, expires_at
+    token_hash, user_id, expires_at, created_at
 `
 
 type CreatePasswordResetTokenParams struct {
@@ -30,7 +52,12 @@ type CreatePasswordResetTokenParams struct {
 func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordResetToken, error) {
 	row := q.db.QueryRow(ctx, createPasswordResetToken, arg.TokenHash, arg.UserID, arg.ExpiresAt)
 	var i PasswordResetToken
-	err := row.Scan(&i.TokenHash, &i.UserID, &i.ExpiresAt)
+	err := row.Scan(
+		&i.TokenHash,
+		&i.UserID,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
 	return i, err
 }
 

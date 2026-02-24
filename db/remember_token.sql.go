@@ -14,27 +14,21 @@ import (
 
 const createRememberToken = `-- name: CreateRememberToken :one
 INSERT INTO remember_tokens (
-    token_hash, user_id, expires_at, last_used_at
+    token_hash, user_id, expires_at
 ) VALUES (
-    $1, $2, $3, $4
+    $1, $2, $3
 )
-RETURNING id, user_id, token_hash, expires_at, created_at, last_used_at
+RETURNING id, user_id, token_hash, expires_at, created_at
 `
 
 type CreateRememberTokenParams struct {
-	TokenHash  string
-	UserID     uuid.UUID
-	ExpiresAt  time.Time
-	LastUsedAt *time.Time
+	TokenHash string
+	UserID    uuid.UUID
+	ExpiresAt time.Time
 }
 
 func (q *Queries) CreateRememberToken(ctx context.Context, arg CreateRememberTokenParams) (RememberToken, error) {
-	row := q.db.QueryRow(ctx, createRememberToken,
-		arg.TokenHash,
-		arg.UserID,
-		arg.ExpiresAt,
-		arg.LastUsedAt,
-	)
+	row := q.db.QueryRow(ctx, createRememberToken, arg.TokenHash, arg.UserID, arg.ExpiresAt)
 	var i RememberToken
 	err := row.Scan(
 		&i.ID,
@@ -42,7 +36,6 @@ func (q *Queries) CreateRememberToken(ctx context.Context, arg CreateRememberTok
 		&i.TokenHash,
 		&i.ExpiresAt,
 		&i.CreatedAt,
-		&i.LastUsedAt,
 	)
 	return i, err
 }
@@ -68,7 +61,7 @@ func (q *Queries) DeleteRememberToken(ctx context.Context, id uuid.UUID) error {
 }
 
 const getRememberTokenByHash = `-- name: GetRememberTokenByHash :one
-SELECT id, user_id, token_hash, expires_at, created_at, last_used_at FROM remember_tokens
+SELECT id, user_id, token_hash, expires_at, created_at FROM remember_tokens
 WHERE
     token_hash = $1
     AND expires_at > now()
@@ -83,7 +76,6 @@ func (q *Queries) GetRememberTokenByHash(ctx context.Context, tokenHash string) 
 		&i.TokenHash,
 		&i.ExpiresAt,
 		&i.CreatedAt,
-		&i.LastUsedAt,
 	)
 	return i, err
 }
