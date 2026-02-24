@@ -19,12 +19,9 @@ func TestShowRegisterPage_ReturnsOK(t *testing.T) {
 	authService, _ := setupAuthService(t)
 	sess := NewSessionFactory(t, authService).Create()
 
-	// Create a new context with the session cookie
+	// Create a new context with the session set in context
 	tc2 := testutil.NewTestContext(http.MethodGet, "/register", nil)
-	tc2.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc2.Context.Set("session", sess)
 
 	// Act
 	err := authService.ShowRegisterPage(tc2.Context)
@@ -107,10 +104,7 @@ func TestRegister_ValidationErrors(t *testing.T) {
 			sess := NewSessionFactory(t, authService).Create()
 
 			tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", tt.form)
-			tc.AddCookie(&http.Cookie{
-				Name:  testAuthConfig.SessionCookieName,
-				Value: sess.ID,
-			})
+			tc.Context.Set("session", sess)
 
 			// Act
 			err := authService.Register(tc.Context)
@@ -142,10 +136,7 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 		"password_confirmation": {"Password1!"},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 
 	// Act
 	err := authService.Register(tc.Context)
@@ -179,10 +170,7 @@ func TestRegister_Success_CreatesUser(t *testing.T) {
 		"password_confirmation": {testPassword},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	// Act
@@ -194,10 +182,10 @@ func TestRegister_Success_CreatesUser(t *testing.T) {
 
 	// Verify user was created in database
 	var user db.User
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		user, fetchErr = qtx.GetUserByEmail(context.Background(), testEmail)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		user, err = qtx.GetUserByEmail(ctx, testEmail)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("user should exist in database: %v", err)
@@ -234,10 +222,7 @@ func TestRegister_Success_CreatesAuthenticatedSession(t *testing.T) {
 		"password_confirmation": {"Password1!"},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	// Act
@@ -255,10 +240,10 @@ func TestRegister_Success_CreatesAuthenticatedSession(t *testing.T) {
 
 	// Verify session in database has UserID
 	var dbSession db.Session
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		dbSession, fetchErr = qtx.GetSessionByID(context.Background(), sessionCookie.Value)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		dbSession, err = qtx.GetSessionByID(ctx, sessionCookie.Value)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("session should exist in database: %v", err)
@@ -284,10 +269,7 @@ func TestRegister_Success_WithRememberMe(t *testing.T) {
 		"remember_me":           {"true"},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	// Act
@@ -314,10 +296,10 @@ func TestRegister_Success_WithRememberMe(t *testing.T) {
 
 	// Verify user was created
 	var user db.User
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		user, fetchErr = qtx.GetUserByEmail(context.Background(), testEmail)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		user, err = qtx.GetUserByEmail(ctx, testEmail)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("user should exist: %v", err)
@@ -326,10 +308,10 @@ func TestRegister_Success_WithRememberMe(t *testing.T) {
 	// Verify remember token exists in database
 	tokenHash := hashToken(rememberCookie.Value)
 	var token db.RememberToken
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		token, fetchErr = qtx.GetRememberTokenByHash(context.Background(), tokenHash)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		token, err = qtx.GetRememberTokenByHash(ctx, tokenHash)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("remember token should exist in database: %v", err)
@@ -354,10 +336,7 @@ func TestRegister_Success_WithoutRememberMe(t *testing.T) {
 		// Note: remember_me is NOT included
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	// Act
@@ -388,10 +367,7 @@ func TestRegister_Success_Redirects(t *testing.T) {
 		"password_confirmation": {"Password1!"},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/register", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	// Act

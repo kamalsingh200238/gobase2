@@ -94,10 +94,10 @@ func TestRequireAuth_Guest_StoresIntendedURL(t *testing.T) {
 
 	// Verify IntendedURL was persisted in the DB session payload
 	var dbSess db.Session
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		dbSess, fetchErr = qtx.GetSessionByID(context.Background(), sess.ID)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		dbSess, err = qtx.GetSessionByID(ctx, sess.ID)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("session should exist in database: %v", err)
@@ -245,7 +245,9 @@ func TestLogin_WithIntendedURL_RedirectsToIntended(t *testing.T) {
 		Value: sess.ID,
 	})
 	// Persist the IntendedURL in the DB
-	if err := authService.storeSession(tc.Context, sess); err != nil {
+	if err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.storeSession(tc.Context, sess, qtx)
+	}); err != nil {
 		t.Fatalf("failed to store session with IntendedURL: %v", err)
 	}
 
@@ -254,10 +256,7 @@ func TestLogin_WithIntendedURL_RedirectsToIntended(t *testing.T) {
 		"password": {testPassword},
 	}
 	tc2 := testutil.NewTestContextWithForm(http.MethodPost, "/auth/login", form)
-	tc2.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc2.Context.Set("session", sess)
 	tc2.Echo.GET("/", func(c echo.Context) error { return nil }).Name = routename.HomePage
 
 	err := authService.Login(tc2.Context)

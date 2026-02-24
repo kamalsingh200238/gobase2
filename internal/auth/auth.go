@@ -22,7 +22,9 @@ type AuthService struct {
 var (
 	ErrEmailTaken         = errors.New("email is already taken")
 	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrRateLimited        = errors.New("rate limited")
 	ErrSessionExpired     = errors.New("session expired")
+	ErrTokenExpired       = errors.New("password reset token expired or invalid")
 )
 
 // NewAuthService creates a new instance of AuthService.

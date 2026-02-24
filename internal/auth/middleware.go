@@ -1,8 +1,11 @@
 package auth
 
 import (
-	"fmt"
+	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/kamalsingh200238/gobase/db"
 	"github.com/kamalsingh200238/gobase/internal/response"
 	"github.com/labstack/echo/v4"
 )
@@ -22,48 +25,60 @@ import (
 //  5. For state-changing requests, validate CSRF token against session.
 func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		// 1. Try to get existing session
-		sess, err := a.getSession(c)
-		if err != nil {
-			// No valid session - try remember token refresh FIRST before creating guest session
-			// This handles the case where session expired but remember token is still valid
-			if refreshErr := a.RefreshSessionFromRememberToken(c); refreshErr == nil {
-				// Remember token refresh succeeded - fetch the new session
-				if refreshedSess, getErr := a.getSession(c); getErr == nil {
-					sess = refreshedSess
-				}
-			}
-
-			// If still no session after remember token attempt
-			if sess == nil {
-				// If this request changes state, fail closed: without an existing session
-				// there is no server-side CSRF token to validate against.
-				if a.requiresCSRFCheck(c) {
-					return response.PageExpired(c)
-				}
-
-				// For safe requests (GET/HEAD), issue a guest session so pages can embed CSRF tokens.
-				if a.shouldIssueGuestSession(c) {
-					guest, err := a.newSession(c, nil)
-					if err != nil {
-						return fmt.Errorf("failed to create guest session: %w", err)
-					}
-					if err := a.storeSession(c, guest); err != nil {
-						return fmt.Errorf("failed to store guest session: %w", err)
-					}
-					sess = guest
-				} else {
-					// Safe request, no session needed yet (e.g., static assets)
-					c.Set("session", nil)
-					return next(c)
-				}
+		// Try to load existing session from cookie → DB
+		var sess *Session
+		if cookie, err := c.Cookie(a.authConfig.SessionCookieName); err == nil {
+			err = a.db.WithTransaction(c.Request().Context(), func(ctx context.Context, qtx *db.Queries) error {
+				var err error
+				sess, err = a.loadSessionFromDB(c, cookie.Value, qtx)
+				return err
+			})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, ErrSessionExpired) {
+				requestLogger(c).Error().Err(err).Msg("session lookup failed")
+				return response.InternalServerError(c)
 			}
 		}
 
-		// 2. Store session in context
+		// No valid session — try remember token refresh.
+		// This handles the case where session expired but remember token is still valid.
+		// If refresh is a no-op (no remember cookie), sess stays nil and falls through
+		// to guest session creation below.
+		if sess == nil {
+			if err := a.RefreshSessionFromRememberToken(c); err == nil {
+				sess, _ = a.getSession(c)
+			}
+		}
+
+		// Still no session — create guest or reject
+		if sess == nil {
+			if a.requiresCSRFCheck(c) {
+				return response.PageExpired(c)
+			}
+
+			if a.shouldIssueGuestSession(c) {
+				guest, err := a.newSession(c, nil)
+				if err != nil {
+					requestLogger(c).Error().Err(err).Msg("failed to create guest session")
+					return response.InternalServerError(c)
+				}
+				if err := a.db.WithTransaction(c.Request().Context(), func(ctx context.Context, qtx *db.Queries) error {
+					return a.storeSession(c, guest, qtx)
+				}); err != nil {
+					requestLogger(c).Error().Err(err).Msg("failed to store guest session")
+					return response.InternalServerError(c)
+				}
+				sess = guest
+			} else {
+				// Static asset — no session needed
+				c.Set("session", nil)
+				return next(c)
+			}
+		}
+
+		// Session resolved — set in context
 		c.Set("session", sess)
 
-		// 3. CSRF protection (for state-changing requests)
+		// CSRF protection (for state-changing requests)
 		if a.requiresCSRFCheck(c) {
 			if err := a.validateCSRFToken(c, sess); err != nil {
 				requestLogger(c).Warn().

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/kamalsingh200238/gobase/db"
@@ -22,13 +23,13 @@ func (a *AuthService) Logout(c echo.Context) error {
 	}
 
 	// Delete remember token and session in a single transaction
-	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+	err = a.db.WithTransaction(c.Request().Context(), func(ctx context.Context, qtx *db.Queries) error {
 		// Delete remember token if present
 		if cookie, err := c.Cookie(a.authConfig.RememberCookieName); err == nil {
 			tokenHash := hashToken(cookie.Value)
-			tokenRecord, err := qtx.GetRememberTokenByHash(c.Request().Context(), tokenHash)
+			tokenRecord, err := qtx.GetRememberTokenByHash(ctx, tokenHash)
 			if err == nil {
-				if err := qtx.DeleteRememberToken(c.Request().Context(), tokenRecord.ID); err != nil {
+				if err := qtx.DeleteRememberToken(ctx, tokenRecord.ID); err != nil {
 					return fmt.Errorf("failed to delete remember token: %w", err)
 				}
 			}
@@ -36,7 +37,7 @@ func (a *AuthService) Logout(c echo.Context) error {
 		}
 
 		// Delete session
-		if err := qtx.DeleteSessionByID(c.Request().Context(), sess.ID); err != nil {
+		if err := qtx.DeleteSessionByID(ctx, sess.ID); err != nil {
 			return fmt.Errorf("failed to delete session: %w", err)
 		}
 

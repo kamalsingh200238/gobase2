@@ -1,16 +1,21 @@
 package auth
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
 	"github.com/labstack/echo/v4"
 )
 
-func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error {
+// IssueRememberToken creates a new remember-me token for the user and sets the cookie.
+// The caller is responsible for providing a transaction-bound *db.Queries (qtx).
+func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID, qtx *db.Queries) error {
 	rawToken, err := generateRandomToken(32)
 	if err != nil {
 		return fmt.Errorf("failed to generate random token: %w", err)
@@ -19,20 +24,13 @@ func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID) error
 	tokenHash := hashToken(rawToken)
 	expiresAt := time.Now().Add(time.Duration(a.authConfig.RememberDuration) * time.Second)
 
-	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
-		_, err := qtx.CreateRememberToken(c.Request().Context(), db.CreateRememberTokenParams{
-			TokenHash:  tokenHash,
-			UserID:     userID,
-			ExpiresAt:  expiresAt,
-			LastUsedAt: nil,
-		})
-		if err != nil {
-			return fmt.Errorf("failed to store remember token: %w", err)
-		}
-		return nil
+	_, err = qtx.CreateRememberToken(c.Request().Context(), db.CreateRememberTokenParams{
+		TokenHash: tokenHash,
+		UserID:    userID,
+		ExpiresAt: expiresAt,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to store remember token: %w", err)
 	}
 
 	c.SetCookie(&http.Cookie{
@@ -66,19 +64,22 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 	tokenHash := hashToken(rawToken)
 
 	// DB Transaction for atomic Rotation + Login
-	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+	err = a.db.WithTransaction(c.Request().Context(), func(ctx context.Context, qtx *db.Queries) error {
 		// Lookup Token
-		tokenRecord, err := qtx.GetRememberTokenByHash(c.Request().Context(), tokenHash)
+		tokenRecord, err := qtx.GetRememberTokenByHash(ctx, tokenHash)
 		if err != nil {
-			// Invalid or Expired Token
-			requestLogger(c).Warn().Msg("invalid or expired remember token cleared")
-			// CLEANUP: Delete invalid cookies to prevent zombie state
-			a.ClearAuthCookies(c)
-			return nil
+			if errors.Is(err, pgx.ErrNoRows) {
+				// Invalid or Expired Token
+				requestLogger(c).Warn().Msg("invalid or expired remember token cleared")
+				// CLEANUP: Delete invalid cookies to prevent zombie state
+				a.ClearAuthCookies(c)
+				return nil
+			}
+			return fmt.Errorf("failed to lookup remember token: %w", err)
 		}
 
 		// Rotate Token (Delete Old -> Create New)
-		if err := qtx.DeleteRememberToken(c.Request().Context(), tokenRecord.ID); err != nil {
+		if err := qtx.DeleteRememberToken(ctx, tokenRecord.ID); err != nil {
 			return fmt.Errorf("failed to delete used remember token: %w", err)
 		}
 
@@ -92,25 +93,23 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 		// absolute hard timeout on the remember-me session (e.g., 30 days from
 		// initial login) regardless of how many token rotations occur.
 		newExpiresAt := tokenRecord.ExpiresAt
-		now := time.Now()
 
-		_, err = qtx.CreateRememberToken(c.Request().Context(), db.CreateRememberTokenParams{
-			TokenHash:  newTokenHash,
-			UserID:     tokenRecord.UserID,
-			ExpiresAt:  newExpiresAt,
-			LastUsedAt: &now,
+		_, err = qtx.CreateRememberToken(ctx, db.CreateRememberTokenParams{
+			TokenHash: newTokenHash,
+			UserID:    tokenRecord.UserID,
+			ExpiresAt: newExpiresAt,
 		})
 		if err != nil {
 			return fmt.Errorf("failed to create rotated remember token: %w", err)
 		}
 
 		// Establish New Session
-		user, err := qtx.GetUserByID(c.Request().Context(), tokenRecord.UserID)
+		user, err := qtx.GetUserByID(ctx, tokenRecord.UserID)
 		if err != nil {
 			return fmt.Errorf("failed to get user for session refresh: %w", err)
 		}
 
-		if err := a.regenerateSession(c, &user); err != nil {
+		if err := a.regenerateSession(c, &user, qtx); err != nil {
 			return fmt.Errorf("failed to create session from remember token: %w", err)
 		}
 

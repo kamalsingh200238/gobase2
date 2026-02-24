@@ -19,10 +19,7 @@ func TestLogout_Success_ClearsSession(t *testing.T) {
 	sess := NewSessionFactory(t, authService).ForUser(&user).Create()
 
 	tc := testutil.NewTestContext(http.MethodPost, "/auth/logout", nil)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.AuthLoginPage)
 
 	// Act
@@ -48,10 +45,7 @@ func TestLogout_Success_ClearsCookies(t *testing.T) {
 	sess := NewSessionFactory(t, authService).ForUser(&user).Create()
 
 	tc := testutil.NewTestContext(http.MethodPost, "/auth/logout", nil)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.AuthLoginPage)
 
 	// Act
@@ -79,10 +73,7 @@ func TestLogout_Success_ClearsRememberToken(t *testing.T) {
 	otherDeviceTokenHash := hashToken(otherDeviceToken)
 
 	tc := testutil.NewTestContext(http.MethodPost, "/auth/logout", nil)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.AddCookie(&http.Cookie{
 		Name:  testAuthConfig.RememberCookieName,
 		Value: thisDeviceToken,
@@ -98,8 +89,8 @@ func TestLogout_Success_ClearsRememberToken(t *testing.T) {
 
 	// This device's token should be deleted
 	thisDeviceTokenHash := hashToken(thisDeviceToken)
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, err := qtx.GetRememberTokenByHash(context.Background(), thisDeviceTokenHash)
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.GetRememberTokenByHash(ctx, thisDeviceTokenHash)
 		return err
 	})
 	if err == nil {
@@ -108,10 +99,10 @@ func TestLogout_Success_ClearsRememberToken(t *testing.T) {
 
 	// Other device's token should still exist
 	var otherToken db.RememberToken
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		otherToken, fetchErr = qtx.GetRememberTokenByHash(context.Background(), otherDeviceTokenHash)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		otherToken, err = qtx.GetRememberTokenByHash(ctx, otherDeviceTokenHash)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("other device's remember token should still exist: %v", err)
@@ -130,10 +121,7 @@ func TestLogout_Success_RedirectsToLogin(t *testing.T) {
 	sess := NewSessionFactory(t, authService).ForUser(&user).Create()
 
 	tc := testutil.NewTestContext(http.MethodPost, "/auth/logout", nil)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.AuthLoginPage)
 
 	// Act

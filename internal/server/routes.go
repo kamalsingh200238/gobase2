@@ -10,6 +10,8 @@ import (
 
 func (s *Server) registerRoutes() error {
 	s.e.Use(middleware.Recover())
+	s.e.Use(middleware.Logger())
+	s.e.Use(middleware.RequestID())
 
 	s.e.Static("/static", "dist")
 
@@ -26,8 +28,14 @@ func (s *Server) registerRoutes() error {
 	guestGroup := s.e.Group("", authService.RequireGuest)
 	guestGroup.GET("/auth/register", authService.ShowRegisterPage).Name = routename.AuthRegisterPage
 	guestGroup.POST("/auth/register", authService.Register).Name = routename.AuthRegister
+
 	guestGroup.GET("/auth/login", authService.ShowLoginPage).Name = routename.AuthLoginPage
 	guestGroup.POST("/auth/login", authService.Login).Name = routename.AuthLogin
+
+	guestGroup.GET("/auth/forgot-password", authService.ShowForgotPasswordPage).Name = routename.AuthForgotPasswordPage
+	guestGroup.POST("/auth/forgot-password", authService.ForgotPassword).Name = routename.AuthForgotPassword
+	guestGroup.GET("/auth/password-reset", authService.ShowPasswordResetPage).Name = routename.AuthPasswordResetPage
+	guestGroup.POST("/auth/password-reset", authService.ResetPassword).Name = routename.AuthPasswordReset
 
 	addr := fmt.Sprintf("%s:%d", s.config.ServerCfg.Host, s.config.ServerCfg.Port)
 	return s.e.Start(addr)

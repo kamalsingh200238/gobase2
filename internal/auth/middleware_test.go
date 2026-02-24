@@ -69,9 +69,9 @@ func TestMiddleware_NoSession_GET_CreatesGuest(t *testing.T) {
 	}
 
 	// Verify session exists in database
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, fetchErr := qtx.GetSessionByID(context.Background(), sessionCookie.Value)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.GetSessionByID(ctx, sessionCookie.Value)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("guest session should exist in database: %v", err)
@@ -155,10 +155,10 @@ func TestMiddleware_ExpiredSession_RememberToken_Refreshes(t *testing.T) {
 	}
 
 	var dbSession db.Session
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		dbSession, fetchErr = qtx.GetSessionByID(context.Background(), sessionCookie.Value)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		dbSession, err = qtx.GetSessionByID(ctx, sessionCookie.Value)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("new session should exist: %v", err)

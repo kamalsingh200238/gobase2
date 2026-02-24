@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -40,10 +41,6 @@ func (a *AuthService) ShowRegisterPage(c echo.Context) error {
 		subLogger.Error().Err(err).Msg("failed to get session")
 		return response.InternalServerError(c)
 	}
-	if sess == nil {
-		subLogger.Error().Msg("found a nil session")
-		return response.InternalServerError(c)
-	}
 	return response.Render(
 		c,
 		http.StatusOK,
@@ -66,10 +63,6 @@ func (a *AuthService) Register(c echo.Context) error {
 	sess, err := a.getSession(c)
 	if err != nil {
 		subLogger.Error().Err(err).Msg("failed to get session")
-		return response.InternalServerError(c)
-	}
-	if sess == nil {
-		subLogger.Error().Msg("found a nil session")
 		return response.InternalServerError(c)
 	}
 
@@ -111,8 +104,8 @@ func (a *AuthService) Register(c echo.Context) error {
 		return response.InternalServerError(c)
 	}
 
-	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
-		_, err := qtx.GetUserByEmail(c.Request().Context(), req.Email)
+	err = a.db.WithTransaction(c.Request().Context(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.GetUserByEmail(ctx, req.Email)
 		if err == nil {
 			return ErrEmailTaken
 		}
@@ -126,7 +119,7 @@ func (a *AuthService) Register(c echo.Context) error {
 			return err
 		}
 
-		user, err := qtx.CreateUser(c.Request().Context(), db.CreateUserParams{
+		user, err := qtx.CreateUser(ctx, db.CreateUserParams{
 			ID:           id,
 			FullName:     req.FullName,
 			Email:        req.Email,
@@ -136,13 +129,12 @@ func (a *AuthService) Register(c echo.Context) error {
 			return err
 		}
 
-		if err = a.regenerateSession(c, &user); err != nil {
+		if err = a.regenerateSession(c, &user, qtx); err != nil {
 			return err
 		}
 
-		// Handle Remember Me
 		if req.RememberMe {
-			if err := a.IssueRememberToken(c, user.ID); err != nil {
+			if err := a.IssueRememberToken(c, user.ID, qtx); err != nil {
 				return err
 			}
 		}

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -38,10 +39,6 @@ func (a *AuthService) ShowLoginPage(c echo.Context) error {
 		subLogger.Error().Err(err).Msg("failed to get session")
 		return response.InternalServerError(c)
 	}
-	if sess == nil {
-		subLogger.Error().Msg("found a nil session")
-		return response.InternalServerError(c)
-	}
 
 	return response.Render(
 		c,
@@ -67,10 +64,6 @@ func (a *AuthService) Login(c echo.Context) error {
 		subLogger.Error().Err(err).Msg("failed to get session")
 		return response.InternalServerError(c)
 	}
-	if sess == nil {
-		subLogger.Error().Msg("found a nil session")
-		return response.InternalServerError(c)
-	}
 
 	v := validate.Struct(req)
 	if !v.Validate() {
@@ -87,10 +80,13 @@ func (a *AuthService) Login(c echo.Context) error {
 		)
 	}
 
+	// Capture intended URL before regenerateSession destroys the old session
+	intendedURL := sess.Payload.IntendedURL
+
 	var user db.User
-	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
+	err = a.db.WithTransaction(c.Request().Context(), func(ctx context.Context, qtx *db.Queries) error {
 		var err error
-		user, err = qtx.GetUserByEmail(c.Request().Context(), req.Email)
+		user, err = qtx.GetUserByEmail(ctx, req.Email)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrInvalidCredentials
@@ -100,6 +96,10 @@ func (a *AuthService) Login(c echo.Context) error {
 
 		if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
 			return ErrInvalidCredentials
+		}
+
+		if err := a.regenerateSession(c, &user, qtx); err != nil {
+			return err
 		}
 
 		return nil
@@ -118,15 +118,7 @@ func (a *AuthService) Login(c echo.Context) error {
 			)
 		}
 
-		subLogger.Error().Err(err).Msg("failed to authenticate user")
-		return response.InternalServerError(c)
-	}
-
-	// Capture intended URL before regenerateSession destroys the old session
-	intendedURL := sess.Payload.IntendedURL
-
-	if err := a.regenerateSession(c, &user); err != nil {
-		subLogger.Error().Err(err).Msg("failed to regenerate session after login")
+		subLogger.Error().Err(err).Msg("failed to login user")
 		return response.InternalServerError(c)
 	}
 
@@ -135,7 +127,7 @@ func (a *AuthService) Login(c echo.Context) error {
 		Msg("user logged in successfully")
 
 	redirectTo := c.Echo().Reverse(routename.HomePage)
-	if isValidIntendedURL(intendedURL) {
+	if intendedURL != "" {
 		redirectTo = intendedURL
 	}
 

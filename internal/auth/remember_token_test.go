@@ -19,7 +19,9 @@ func TestIssueRememberToken_StoresHashedToken(t *testing.T) {
 	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	// Act
-	err := authService.IssueRememberToken(tc.Context, user.ID)
+	err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.IssueRememberToken(tc.Context, user.ID, qtx)
+	})
 	// Assert
 	if err != nil {
 		t.Fatalf("IssueRememberToken returned error: %v", err)
@@ -40,10 +42,10 @@ func TestIssueRememberToken_StoresHashedToken(t *testing.T) {
 
 	// Verify token exists in database with hash
 	var token db.RememberToken
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		token, fetchErr = qtx.GetRememberTokenByHash(context.Background(), storedHash)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		token, err = qtx.GetRememberTokenByHash(ctx, storedHash)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("token should exist in database: %v", err)
@@ -62,7 +64,9 @@ func TestIssueRememberToken_SetsCookieCorrectly(t *testing.T) {
 	tc := testutil.NewTestContext(http.MethodPost, "/login", nil)
 
 	// Act
-	err := authService.IssueRememberToken(tc.Context, user.ID)
+	err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.IssueRememberToken(tc.Context, user.ID, qtx)
+	})
 	// Assert
 	if err != nil {
 		t.Fatalf("IssueRememberToken returned error: %v", err)
@@ -101,7 +105,9 @@ func TestIssueRememberToken_TokenExpiry(t *testing.T) {
 	beforeIssue := time.Now()
 
 	// Act
-	err := authService.IssueRememberToken(tc.Context, user.ID)
+	err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.IssueRememberToken(tc.Context, user.ID, qtx)
+	})
 	// Assert
 	if err != nil {
 		t.Fatalf("IssueRememberToken returned error: %v", err)
@@ -116,10 +122,10 @@ func TestIssueRememberToken_TokenExpiry(t *testing.T) {
 
 	storedHash := hashToken(cookie.Value)
 	var token db.RememberToken
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		token, fetchErr = qtx.GetRememberTokenByHash(context.Background(), storedHash)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		token, err = qtx.GetRememberTokenByHash(ctx, storedHash)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("token should exist in database: %v", err)
@@ -167,10 +173,10 @@ func TestRefreshSession_ValidToken_CreatesSession(t *testing.T) {
 
 	// Verify session exists in database
 	var dbSession db.Session
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		dbSession, fetchErr = qtx.GetSessionByID(context.Background(), sessionCookie.Value)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		dbSession, err = qtx.GetSessionByID(ctx, sessionCookie.Value)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("session should exist in database: %v", err)
@@ -209,9 +215,9 @@ func TestRefreshSession_ValidToken_RotatesToken(t *testing.T) {
 	}
 
 	// Verify old token is deleted
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, fetchErr := qtx.GetRememberTokenByHash(context.Background(), oldTokenHash)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.GetRememberTokenByHash(ctx, oldTokenHash)
+		return err
 	})
 	if err == nil {
 		t.Error("old token should be deleted after rotation")
@@ -229,10 +235,10 @@ func TestRefreshSession_ValidToken_RotatesToken(t *testing.T) {
 	// Verify new token exists in database
 	newTokenHash := hashToken(newCookie.Value)
 	var newToken db.RememberToken
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		newToken, fetchErr = qtx.GetRememberTokenByHash(context.Background(), newTokenHash)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		newToken, err = qtx.GetRememberTokenByHash(ctx, newTokenHash)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("new token should exist in database: %v", err)
@@ -274,10 +280,10 @@ func TestRefreshSession_MaintainsOriginalExpiry(t *testing.T) {
 
 	newTokenHash := hashToken(newCookie.Value)
 	var newToken db.RememberToken
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		newToken, fetchErr = qtx.GetRememberTokenByHash(context.Background(), newTokenHash)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		newToken, err = qtx.GetRememberTokenByHash(ctx, newTokenHash)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("new token should exist: %v", err)
@@ -334,8 +340,8 @@ func TestRefreshSession_ExpiredToken_ClearsCookies(t *testing.T) {
 	tokenHash := hashToken(rawToken)
 	expiredAt := time.Now().Add(-1 * time.Hour) // expired 1 hour ago
 
-	err := dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, err := qtx.CreateRememberToken(context.Background(), db.CreateRememberTokenParams{
+	err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.CreateRememberToken(ctx, db.CreateRememberTokenParams{
 			TokenHash: tokenHash,
 			UserID:    user.ID,
 			ExpiresAt: expiredAt,

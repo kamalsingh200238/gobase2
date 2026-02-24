@@ -78,7 +78,9 @@ func (f *SessionFactory) Create() *Session {
 	if err != nil {
 		f.t.Fatalf("failed to create session: %v", err)
 	}
-	if err := f.authService.storeSession(tc.Context, sess); err != nil {
+	if err := f.authService.db.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return f.authService.storeSession(tc.Context, sess, qtx)
+	}); err != nil {
 		f.t.Fatalf("failed to store session: %v", err)
 	}
 	return sess
@@ -125,8 +127,8 @@ func (f *RememberTokenFactory) Create() string {
 	}
 	tokenHash := hashToken(rawToken)
 
-	err = f.dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, err := qtx.CreateRememberToken(context.Background(), db.CreateRememberTokenParams{
+	err = f.dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.CreateRememberToken(ctx, db.CreateRememberTokenParams{
 			TokenHash: tokenHash,
 			UserID:    f.userID,
 			ExpiresAt: f.expiresAt,
@@ -135,6 +137,61 @@ func (f *RememberTokenFactory) Create() string {
 	})
 	if err != nil {
 		f.t.Fatalf("failed to create remember token: %v", err)
+	}
+	return rawToken
+}
+
+// -----------------------------------------------------------------------------
+// Password Reset Token Factory
+// -----------------------------------------------------------------------------
+
+// PasswordResetTokenFactory builds password reset tokens using the builder pattern.
+// Lives in auth package because it needs unexported generateRandomToken/hashToken.
+type PasswordResetTokenFactory struct {
+	t         *testing.T
+	dao       *testutil.TestDAO
+	userID    uuid.UUID
+	expiresAt time.Time
+}
+
+func NewPasswordResetTokenFactory(t *testing.T, dao *testutil.TestDAO) *PasswordResetTokenFactory {
+	t.Helper()
+	return &PasswordResetTokenFactory{
+		t:         t,
+		dao:       dao,
+		expiresAt: time.Now().Add(15 * time.Minute),
+	}
+}
+
+func (f *PasswordResetTokenFactory) ForUser(userID uuid.UUID) *PasswordResetTokenFactory {
+	f.userID = userID
+	return f
+}
+
+func (f *PasswordResetTokenFactory) ExpiresAt(t time.Time) *PasswordResetTokenFactory {
+	f.expiresAt = t
+	return f
+}
+
+// Create inserts a password reset token into the database and returns the raw token string.
+func (f *PasswordResetTokenFactory) Create() string {
+	f.t.Helper()
+	rawToken, err := generateRandomToken(32)
+	if err != nil {
+		f.t.Fatalf("failed to generate token: %v", err)
+	}
+	tokenHash := hashToken(rawToken)
+
+	err = f.dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.CreatePasswordResetToken(ctx, db.CreatePasswordResetTokenParams{
+			TokenHash: tokenHash,
+			UserID:    f.userID,
+			ExpiresAt: f.expiresAt,
+		})
+		return err
+	})
+	if err != nil {
+		f.t.Fatalf("failed to create password reset token: %v", err)
 	}
 	return rawToken
 }

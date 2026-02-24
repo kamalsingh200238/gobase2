@@ -18,10 +18,7 @@ func TestShowLoginPage_ReturnsOK(t *testing.T) {
 	sess := NewSessionFactory(t, authService).Create()
 
 	tc := testutil.NewTestContext(http.MethodGet, "/login", nil)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 
 	err := authService.ShowLoginPage(tc.Context)
 	// Assert
@@ -73,10 +70,7 @@ func TestLogin_ValidationErrors(t *testing.T) {
 			sess := NewSessionFactory(t, authService).Create()
 
 			tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", tt.form)
-			tc.AddCookie(&http.Cookie{
-				Name:  testAuthConfig.SessionCookieName,
-				Value: sess.ID,
-			})
+			tc.Context.Set("session", sess)
 
 			err := authService.Login(tc.Context)
 			// Assert
@@ -105,10 +99,7 @@ func TestLogin_InvalidCredentials_NonexistentEmail(t *testing.T) {
 		"password": {"password123"},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 
 	err := authService.Login(tc.Context)
 	// Assert
@@ -142,10 +133,7 @@ func TestLogin_InvalidCredentials_WrongPassword(t *testing.T) {
 		"password": {wrongPassword},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 
 	err := authService.Login(tc.Context)
 	// Assert
@@ -178,10 +166,7 @@ func TestLogin_Success_AuthenticatesUser(t *testing.T) {
 		"password": {testPassword},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	err := authService.Login(tc.Context)
@@ -211,10 +196,7 @@ func TestLogin_Success_CreatesAuthenticatedSession(t *testing.T) {
 		"password": {testPassword},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	err := authService.Login(tc.Context)
@@ -231,10 +213,10 @@ func TestLogin_Success_CreatesAuthenticatedSession(t *testing.T) {
 
 	// Verify session in database has UserID
 	var dbSession db.Session
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		dbSession, fetchErr = qtx.GetSessionByID(context.Background(), sessionCookie.Value)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		dbSession, err = qtx.GetSessionByID(ctx, sessionCookie.Value)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("session should exist in database: %v", err)
@@ -263,10 +245,7 @@ func TestLogin_Success_RegeneratesSession(t *testing.T) {
 		"password": {testPassword},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	err := authService.Login(tc.Context)
@@ -302,10 +281,7 @@ func TestLogin_Success_SetsSessionCookie(t *testing.T) {
 		"password": {testPassword},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: sess.ID,
-	})
+	tc.Context.Set("session", sess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	err := authService.Login(tc.Context)
@@ -348,10 +324,7 @@ func TestLogin_ClearsOldSession(t *testing.T) {
 		"password": {testPassword},
 	}
 	tc := testutil.NewTestContextWithForm(http.MethodPost, "/login", form)
-	tc.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: oldSess.ID,
-	})
+	tc.Context.Set("session", oldSess)
 	tc.Echo.Reverse(routename.HomePage)
 
 	err := authService.Login(tc.Context)
@@ -367,10 +340,10 @@ func TestLogin_ClearsOldSession(t *testing.T) {
 	}
 
 	var newSession db.Session
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		newSession, fetchErr = qtx.GetSessionByID(context.Background(), newSessionCookie.Value)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		newSession, err = qtx.GetSessionByID(ctx, newSessionCookie.Value)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("new session should exist: %v", err)

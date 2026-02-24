@@ -24,13 +24,13 @@ import (
 
 // Session represents a user session.
 type Session struct {
-	ID           string
-	IPAddress    *string
-	LastActivity time.Time
-	Payload      Payload
-	UserAgent    *string
-	UserID       *uuid.UUID
-	ExpiresAt    time.Time
+	ID        string
+	IPAddress *string
+	UpdatedAt time.Time
+	Payload   Payload
+	UserAgent *string
+	UserID    *uuid.UUID
+	ExpiresAt time.Time
 }
 
 // Payload holds session data including CSRF token and flash messages (toasts).
@@ -44,8 +44,7 @@ type Payload struct {
 // HashedID returns a truncated hash of the session ID for safe logging.
 // This prevents exposing raw session IDs in logs while still allowing correlation.
 func (s *Session) HashedID() string {
-	hash := sha256.Sum256([]byte(s.ID))
-	return hex.EncodeToString(hash[:])[:12]
+	return hashToken(s.ID)[:12]
 }
 
 // requestLogger creates a sub-logger with common request context fields pre-populated.
@@ -74,13 +73,6 @@ func generateRandomToken(n int) (string, error) {
 func hashToken(token string) string {
 	hash := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(hash[:])
-}
-
-// hashSessionIDForLog returns a truncated hash of the session ID for safe logging.
-// This prevents exposing raw session IDs in logs while still allowing correlation.
-func hashSessionIDForLog(sessionID string) string {
-	hash := sha256.Sum256([]byte(sessionID))
-	return hex.EncodeToString(hash[:])[:12]
 }
 
 func (a *AuthService) setSessionCookie(c echo.Context, sessionID string, expiresAt time.Time) {
@@ -117,48 +109,38 @@ func (a *AuthService) newSession(c echo.Context, user *db.User) (*Session, error
 	now := time.Now()
 
 	return &Session{
-		ID:           sessionID,
-		IPAddress:    &realIP,
-		Payload:      Payload{CSRF: csrfToken},
-		UserAgent:    &userAgent,
-		UserID:       userID,
-		LastActivity: now,
-		ExpiresAt:    now.Add(time.Duration(a.authConfig.SessionDuration) * time.Second),
+		ID:        sessionID,
+		IPAddress: &realIP,
+		Payload:   Payload{CSRF: csrfToken},
+		UserAgent: &userAgent,
+		UserID:    userID,
+		UpdatedAt: now,
+		ExpiresAt: now.Add(time.Duration(a.authConfig.SessionDuration) * time.Second),
 	}, nil
 }
 
-// getSession retrieves the current session from context or loads it from the database via the session cookie.
-// Returns an error if no valid session exists or if the session has expired.
+// getSession returns the session cached in the echo context.
+// The session must have been loaded by SessionMiddleware prior to this call.
 func (a *AuthService) getSession(c echo.Context) (*Session, error) {
 	if session, ok := c.Get("session").(*Session); ok && session != nil {
 		return session, nil
 	}
+	return nil, fmt.Errorf("no session in context")
+}
 
-	cookie, err := c.Cookie(a.authConfig.SessionCookieName)
+// loadSessionFromDB fetches a session row by ID, decodes the payload, and
+// returns the hydrated Session. Pure data access — no cookie or context logic.
+// The caller is responsible for providing a transaction-bound *db.Queries (qtx).
+func (a *AuthService) loadSessionFromDB(c echo.Context, sessionID string, qtx *db.Queries) (*Session, error) {
+	sessionFromDB, err := qtx.GetSessionByID(c.Request().Context(), sessionID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get session cookie: %w", err)
-	}
-
-	var sessionFromDB db.Session
-	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
-		sessionFromDB, err = qtx.GetSessionByID(c.Request().Context(), cookie.Value)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return fmt.Errorf("session not found: %w", err)
-			}
-			return fmt.Errorf("failed to read session: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("session not found: %w", err)
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get session from database: %w", err)
+		return nil, fmt.Errorf("failed to read session: %w", err)
 	}
 
-	// Check if session has expired
 	if sessionFromDB.ExpiresAt.Before(time.Now()) {
-		requestLogger(c).Info().
-			Str("session_id", hashSessionIDForLog(sessionFromDB.ID)).
-			Msg("expired session access attempted")
 		return nil, ErrSessionExpired
 	}
 
@@ -172,24 +154,21 @@ func (a *AuthService) getSession(c echo.Context) (*Session, error) {
 		return nil, fmt.Errorf("failed to unmarshal payload: %w", err)
 	}
 
-	session := &Session{
-		ID:           sessionFromDB.ID,
-		IPAddress:    sessionFromDB.IpAddress,
-		LastActivity: sessionFromDB.LastActivity,
-		Payload:      payload,
-		UserAgent:    sessionFromDB.UserAgent,
-		UserID:       sessionFromDB.UserID,
-		ExpiresAt:    sessionFromDB.ExpiresAt,
-	}
-
-	c.Set("session", session)
-
-	return session, nil
+	return &Session{
+		ID:        sessionFromDB.ID,
+		IPAddress: sessionFromDB.IpAddress,
+		UpdatedAt: sessionFromDB.UpdatedAt,
+		Payload:   payload,
+		UserAgent: sessionFromDB.UserAgent,
+		UserID:    sessionFromDB.UserID,
+		ExpiresAt: sessionFromDB.ExpiresAt,
+	}, nil
 }
 
 // storeSession persists the session to the database and sets the session cookie on the response.
 // It creates a new record if the session doesn't exist, or updates the existing one.
-func (a *AuthService) storeSession(c echo.Context, session *Session) error {
+// The caller is responsible for providing a transaction-bound *db.Queries (qtx).
+func (a *AuthService) storeSession(c echo.Context, session *Session, qtx *db.Queries) error {
 	if session == nil {
 		return fmt.Errorf("session cannot be nil")
 	}
@@ -198,7 +177,7 @@ func (a *AuthService) storeSession(c echo.Context, session *Session) error {
 		return fmt.Errorf("session ID cannot be empty")
 	}
 
-	session.LastActivity = time.Now()
+	session.UpdatedAt = time.Now()
 
 	jsonData, err := json.Marshal(session.Payload)
 	if err != nil {
@@ -207,47 +186,34 @@ func (a *AuthService) storeSession(c echo.Context, session *Session) error {
 
 	encodedPayload := base64.StdEncoding.EncodeToString(jsonData)
 
-	err = a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
-		_, err := qtx.GetSessionByID(c.Request().Context(), session.ID)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				// session doesn't exist - create new one
-				params := db.CreateSessionParams{
-					ID:           session.ID,
-					UserID:       session.UserID,
-					IpAddress:    session.IPAddress,
-					UserAgent:    session.UserAgent,
-					Payload:      encodedPayload,
-					LastActivity: session.LastActivity,
-					ExpiresAt:    session.ExpiresAt,
-				}
-
-				_, err := qtx.CreateSession(c.Request().Context(), params)
-				if err != nil {
-					return fmt.Errorf("failed to create new session in database: %w", err)
-				}
-
-				return nil
+	_, err = qtx.GetSessionByID(c.Request().Context(), session.ID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// session doesn't exist - create new one
+			_, err := qtx.CreateSession(c.Request().Context(), db.CreateSessionParams{
+				ID:        session.ID,
+				UserID:    session.UserID,
+				IpAddress: session.IPAddress,
+				UserAgent: session.UserAgent,
+				Payload:   encodedPayload,
+				ExpiresAt: session.ExpiresAt,
+			})
+			if err != nil {
+				return fmt.Errorf("failed to create new session in database: %w", err)
 			}
+		} else {
 			return fmt.Errorf("failed to check existing session: %w", err)
 		}
-
-		params := db.UpdateSessionParams{
-			ID:           session.ID,
-			Payload:      encodedPayload,
-			LastActivity: session.LastActivity,
-			ExpiresAt:    session.ExpiresAt,
-		}
-
-		_, err = qtx.UpdateSession(c.Request().Context(), params)
+	} else {
+		_, err = qtx.UpdateSession(c.Request().Context(), db.UpdateSessionParams{
+			ID:        session.ID,
+			Payload:   encodedPayload,
+			UpdatedAt: session.UpdatedAt,
+			ExpiresAt: session.ExpiresAt,
+		})
 		if err != nil {
 			return fmt.Errorf("failed to update session: %w", err)
 		}
-
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("failed to store session in database: %w", err)
 	}
 
 	a.setSessionCookie(c, session.ID, session.ExpiresAt)
@@ -270,26 +236,26 @@ func (a *AuthService) storeSession(c echo.Context, session *Session) error {
 
 // regenerateSession creates a new session for the user, stores it, and invalidates any existing session.
 // This should be called after authentication events (login, remember-me refresh) to prevent session fixation.
-func (a *AuthService) regenerateSession(c echo.Context, user *db.User) error {
-	oldSession, _ := a.getSession(c)
+// The caller is responsible for providing a transaction-bound *db.Queries (qtx).
+func (a *AuthService) regenerateSession(c echo.Context, user *db.User, qtx *db.Queries) error {
+	oldSession, err := a.getSession(c)
+	if err != nil {
+		requestLogger(c).Warn().Err(err).Msg("no existing session to rotate")
+	}
 
 	newSession, err := a.newSession(c, user)
 	if err != nil {
 		return fmt.Errorf("failed to generate new session: %w", err)
 	}
 
-	// store the new session
-	if err := a.storeSession(c, newSession); err != nil {
+	if err := a.storeSession(c, newSession, qtx); err != nil {
 		return fmt.Errorf("failed to store regenerated session: %w", err)
 	}
 
 	// destroy the old session
 	if oldSession != nil {
-		err := a.db.WithTransaction(c.Request().Context(), func(qtx *db.Queries) error {
-			return qtx.DeleteSessionByID(c.Request().Context(), oldSession.ID)
-		})
-		if err != nil {
-			return fmt.Errorf("failed to remove old session from database %w", err)
+		if err := qtx.DeleteSessionByID(c.Request().Context(), oldSession.ID); err != nil {
+			return fmt.Errorf("failed to remove old session from database: %w", err)
 		}
 	}
 

@@ -107,7 +107,9 @@ func TestStoreSession_CreatesNew(t *testing.T) {
 	}
 
 	// Act
-	err = authService.storeSession(tc.Context, session)
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.storeSession(tc.Context, session, qtx)
+	})
 	// Assert
 	if err != nil {
 		t.Fatalf("storeSession returned error: %v", err)
@@ -115,10 +117,10 @@ func TestStoreSession_CreatesNew(t *testing.T) {
 
 	// Verify session exists in database
 	var dbSession db.Session
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		var fetchErr error
-		dbSession, fetchErr = qtx.GetSessionByID(context.Background(), session.ID)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		dbSession, err = qtx.GetSessionByID(ctx, session.ID)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("session should exist in database: %v", err)
@@ -180,7 +182,7 @@ func TestStoreSession_CreatesNew(t *testing.T) {
 }
 
 // TestStoreSession_UpdatesExisting verifies that storing an existing session
-// updates LastActivity and Payload without creating a duplicate row.
+// updates UpdatedAt and Payload without creating a duplicate row.
 func TestStoreSession_UpdatesExisting(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
@@ -192,13 +194,15 @@ func TestStoreSession_UpdatesExisting(t *testing.T) {
 	}
 
 	// Store the session initially
-	err = authService.storeSession(tc.Context, session)
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.storeSession(tc.Context, session, qtx)
+	})
 	if err != nil {
 		t.Fatalf("initial storeSession returned error: %v", err)
 	}
 
-	// Capture initial LastActivity
-	initialLastActivity := session.LastActivity
+	// Capture initial UpdatedAt
+	initialUpdatedAt := session.UpdatedAt
 
 	// Wait a bit to ensure time difference
 	time.Sleep(10 * time.Millisecond)
@@ -207,32 +211,34 @@ func TestStoreSession_UpdatesExisting(t *testing.T) {
 	session.Payload.Data = map[string]any{"key": "value"}
 
 	// Act - store again
-	err = authService.storeSession(tc.Context, session)
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.storeSession(tc.Context, session, qtx)
+	})
 	// Assert
 	if err != nil {
 		t.Fatalf("second storeSession returned error: %v", err)
 	}
 
 	// Verify session in database
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		dbSession, fetchErr := qtx.GetSessionByID(context.Background(), session.ID)
-		if fetchErr != nil {
-			return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		dbSession, err := qtx.GetSessionByID(ctx, session.ID)
+		if err != nil {
+			return err
 		}
 
-		// Verify LastActivity was updated
-		if !dbSession.LastActivity.After(initialLastActivity) {
-			t.Error("LastActivity should be updated")
+		// Verify UpdatedAt was updated
+		if !dbSession.UpdatedAt.After(initialUpdatedAt) {
+			t.Error("UpdatedAt should be updated")
 		}
 
 		// Verify payload was updated
-		decodedPayload, decErr := base64.StdEncoding.DecodeString(dbSession.Payload)
-		if decErr != nil {
-			return decErr
+		decodedPayload, err := base64.StdEncoding.DecodeString(dbSession.Payload)
+		if err != nil {
+			return err
 		}
 		var payload Payload
-		if unmarshalErr := json.Unmarshal(decodedPayload, &payload); unmarshalErr != nil {
-			return unmarshalErr
+		if err := json.Unmarshal(decodedPayload, &payload); err != nil {
+			return err
 		}
 		if payload.Data["key"] != "value" {
 			t.Error("payload data should be updated")
@@ -250,11 +256,13 @@ func TestStoreSession_UpdatesExisting(t *testing.T) {
 func TestStoreSession_InvalidInput(t *testing.T) {
 	t.Run("nil session", func(t *testing.T) {
 		// Arrange
-		authService, _ := setupAuthService(t)
+		authService, dao := setupAuthService(t)
 		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
 		// Act
-		err := authService.storeSession(tc.Context, nil)
+		err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+			return authService.storeSession(tc.Context, nil, qtx)
+		})
 
 		// Assert
 		if err == nil {
@@ -267,12 +275,14 @@ func TestStoreSession_InvalidInput(t *testing.T) {
 
 	t.Run("empty ID", func(t *testing.T) {
 		// Arrange
-		authService, _ := setupAuthService(t)
+		authService, dao := setupAuthService(t)
 		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 		session := &Session{ID: ""}
 
 		// Act
-		err := authService.storeSession(tc.Context, session)
+		err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+			return authService.storeSession(tc.Context, session, qtx)
+		})
 
 		// Assert
 		if err == nil {
@@ -284,19 +294,18 @@ func TestStoreSession_InvalidInput(t *testing.T) {
 	})
 }
 
-// TestGetSession_FromContext verifies that if a session is already cached in
-// the echo context, getSession() returns it immediately without querying the database.
+// TestGetSession_FromContext verifies that getSession returns the session
+// cached in the echo context by SessionMiddleware.
 func TestGetSession_FromContext(t *testing.T) {
 	// Arrange
 	authService, _ := setupAuthService(t)
 	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
-	// Manually cache a session in context (without storing in DB)
 	cachedSession := &Session{
-		ID:           "cached-session-id",
-		Payload:      Payload{CSRF: "cached-csrf-token"},
-		ExpiresAt:    time.Now().Add(time.Hour),
-		LastActivity: time.Now(),
+		ID:        "cached-session-id",
+		Payload:   Payload{CSRF: "cached-csrf-token"},
+		ExpiresAt: time.Now().Add(time.Hour),
+		UpdatedAt: time.Now(),
 	}
 	tc.Context.Set("session", cachedSession)
 
@@ -311,36 +320,52 @@ func TestGetSession_FromContext(t *testing.T) {
 	}
 }
 
-// TestGetSession_FromCookie_Valid verifies that a valid session cookie loads
-// the session from DB and correctly decodes the payload.
-func TestGetSession_FromCookie_Valid(t *testing.T) {
+// TestGetSession_NoContext verifies that getSession returns an error
+// when no session has been set in the context.
+func TestGetSession_NoContext(t *testing.T) {
+	authService, _ := setupAuthService(t)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
+
+	_, err := authService.getSession(tc.Context)
+
+	if err == nil {
+		t.Fatal("expected error when no session in context")
+	}
+	if !strings.Contains(err.Error(), "no session in context") {
+		t.Errorf("error should mention 'no session in context', got: %v", err)
+	}
+}
+
+// TestLoadSessionFromDB_Valid verifies that loadSessionFromDB fetches a session
+// by ID from the database and correctly decodes the payload.
+func TestLoadSessionFromDB_Valid(t *testing.T) {
 	// Arrange
 	authService, dao := setupAuthService(t)
 	user := testutil.NewUserFactory(t, dao).WithEmail("test@example.com").Create()
 
-	// Create and store a session
-	tc1 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
-	session, err := authService.newSession(tc1.Context, &user)
+	tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
+	session, err := authService.newSession(tc.Context, &user)
 	if err != nil {
 		t.Fatalf("newSession returned error: %v", err)
 	}
-	err = authService.storeSession(tc1.Context, session)
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.storeSession(tc.Context, session, qtx)
+	})
 	if err != nil {
 		t.Fatalf("storeSession returned error: %v", err)
 	}
 
-	// Create a fresh context with only the session cookie (no context cache)
+	// Act — load by ID on a fresh context
 	tc2 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
-	tc2.AddCookie(&http.Cookie{
-		Name:  testAuthConfig.SessionCookieName,
-		Value: session.ID,
+	var retrievedSession *Session
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		var err error
+		retrievedSession, err = authService.loadSessionFromDB(tc2.Context, session.ID, qtx)
+		return err
 	})
-
-	// Act
-	retrievedSession, err := authService.getSession(tc2.Context)
 	// Assert
 	if err != nil {
-		t.Fatalf("getSession returned error: %v", err)
+		t.Fatalf("loadSessionFromDB returned error: %v", err)
 	}
 	if retrievedSession.ID != session.ID {
 		t.Errorf("session ID mismatch, got %v, expected %v", retrievedSession.ID, session.ID)
@@ -354,60 +379,51 @@ func TestGetSession_FromCookie_Valid(t *testing.T) {
 	if *retrievedSession.UserID != user.ID {
 		t.Errorf("UserID mismatch, got %v, expected %v", *retrievedSession.UserID, user.ID)
 	}
-
-	// Verify session is now cached in context
-	cachedSession := tc2.Context.Get("session")
-	if cachedSession != retrievedSession {
-		t.Error("session should be cached in context after retrieval")
-	}
 }
 
-// TestGetSession_Errors verifies that getSession() returns appropriate errors
-// for various failure conditions.
-func TestGetSession_Errors(t *testing.T) {
+// TestLoadSessionFromDB_Errors verifies that loadSessionFromDB returns appropriate
+// errors for various failure conditions.
+func TestLoadSessionFromDB_Errors(t *testing.T) {
 	t.Run("expired session", func(t *testing.T) {
 		// Arrange
 		authService, dao := setupAuthService(t)
 		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
 
-		// Create a session and store it
 		session, err := authService.newSession(tc.Context, nil)
 		if err != nil {
 			t.Fatalf("newSession returned error: %v", err)
 		}
-		err = authService.storeSession(tc.Context, session)
+		err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+			return authService.storeSession(tc.Context, session, qtx)
+		})
 		if err != nil {
 			t.Fatalf("storeSession returned error: %v", err)
 		}
 
 		// Manually expire the session in the database
-		err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-			// First get the current session to preserve the payload
-			currentSession, getErr := qtx.GetSessionByID(context.Background(), session.ID)
-			if getErr != nil {
-				return getErr
+		err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+			currentSession, err := qtx.GetSessionByID(ctx, session.ID)
+			if err != nil {
+				return err
 			}
-			_, updateErr := qtx.UpdateSession(context.Background(), db.UpdateSessionParams{
-				ID:           session.ID,
-				Payload:      currentSession.Payload,
-				LastActivity: time.Now(),
-				ExpiresAt:    time.Now().Add(-1 * time.Hour), // expired
+			_, err = qtx.UpdateSession(ctx, db.UpdateSessionParams{
+				ID:        session.ID,
+				Payload:   currentSession.Payload,
+				UpdatedAt: time.Now(),
+				ExpiresAt: time.Now().Add(-1 * time.Hour),
 			})
-			return updateErr
+			return err
 		})
 		if err != nil {
 			t.Fatalf("failed to expire session: %v", err)
 		}
 
-		// Create fresh context with cookie (no cache)
-		tc2 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
-		tc2.AddCookie(&http.Cookie{
-			Name:  testAuthConfig.SessionCookieName,
-			Value: session.ID,
-		})
-
 		// Act
-		_, err = authService.getSession(tc2.Context)
+		tc2 := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
+		err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+			_, err := authService.loadSessionFromDB(tc2.Context, session.ID, qtx)
+			return err
+		})
 
 		// Assert
 		if err == nil {
@@ -418,39 +434,19 @@ func TestGetSession_Errors(t *testing.T) {
 		}
 	})
 
-	t.Run("no cookie", func(t *testing.T) {
-		// Arrange
-		authService, _ := setupAuthService(t)
+	t.Run("nonexistent session ID", func(t *testing.T) {
+		authService, dao := setupAuthService(t)
 		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
-		// No cookie added
 
 		// Act
-		_, err := authService.getSession(tc.Context)
-
-		// Assert
-		if err == nil {
-			t.Fatal("expected error when no cookie")
-		}
-		if !strings.Contains(err.Error(), "failed to get session cookie") {
-			t.Errorf("error should mention 'failed to get session cookie', got: %v", err)
-		}
-	})
-
-	t.Run("invalid session ID", func(t *testing.T) {
-		// Arrange
-		authService, _ := setupAuthService(t)
-		tc := testutil.NewTestContext(http.MethodGet, "/dashboard", nil)
-		tc.AddCookie(&http.Cookie{
-			Name:  testAuthConfig.SessionCookieName,
-			Value: "non-existent-session-id",
+		err := dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+			_, err := authService.loadSessionFromDB(tc.Context, "non-existent-session-id", qtx)
+			return err
 		})
 
-		// Act
-		_, err := authService.getSession(tc.Context)
-
 		// Assert
 		if err == nil {
-			t.Fatal("expected error for invalid session ID")
+			t.Fatal("expected error for nonexistent session ID")
 		}
 		if !strings.Contains(err.Error(), "session not found") {
 			t.Errorf("error should mention 'session not found', got: %v", err)
@@ -471,7 +467,9 @@ func TestRegenerateSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newSession returned error: %v", err)
 	}
-	err = authService.storeSession(tc.Context, oldSession)
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.storeSession(tc.Context, oldSession, qtx)
+	})
 	if err != nil {
 		t.Fatalf("storeSession returned error: %v", err)
 	}
@@ -485,7 +483,9 @@ func TestRegenerateSession(t *testing.T) {
 	})
 
 	// Act
-	err = authService.regenerateSession(tc.Context, &user)
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		return authService.regenerateSession(tc.Context, &user, qtx)
+	})
 	// Assert
 	if err != nil {
 		t.Fatalf("regenerateSession returned error: %v", err)
@@ -507,9 +507,9 @@ func TestRegenerateSession(t *testing.T) {
 	}
 
 	// Verify old session is deleted from database
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, fetchErr := qtx.GetSessionByID(context.Background(), oldSessionID)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.GetSessionByID(ctx, oldSessionID)
+		return err
 	})
 	if err == nil {
 		t.Error("old session should be deleted from database")
@@ -519,9 +519,9 @@ func TestRegenerateSession(t *testing.T) {
 	}
 
 	// Verify new session exists in database
-	err = dao.WithTransaction(context.Background(), func(qtx *db.Queries) error {
-		_, fetchErr := qtx.GetSessionByID(context.Background(), newSessionFromCtx.ID)
-		return fetchErr
+	err = dao.WithTransaction(context.Background(), func(ctx context.Context, qtx *db.Queries) error {
+		_, err := qtx.GetSessionByID(ctx, newSessionFromCtx.ID)
+		return err
 	})
 	if err != nil {
 		t.Fatalf("new session should exist in database: %v", err)
