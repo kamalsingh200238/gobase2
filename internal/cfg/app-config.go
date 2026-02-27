@@ -14,6 +14,7 @@ type AppConfig struct {
 	DatabaseCfg DatabaseConfig
 	AuthCfg     AuthConfig
 	RedisCfg    RedisConfig
+	LogCfg      LogConfig
 }
 
 func ReadAppConfig() (*AppConfig, error) {

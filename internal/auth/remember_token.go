@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/labstack/echo/v4"
 )
 
@@ -54,6 +55,8 @@ func (a *AuthService) IssueRememberToken(c echo.Context, userID uuid.UUID, qtx *
 //
 // Returns nil on success or if no remember token exists (treated as guest).
 func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
+	subLogger := logger.FromContext(c.Request().Context())
+
 	cookie, err := c.Cookie(a.authConfig.RememberCookieName)
 	if err != nil {
 		// No remember token, treat as guest
@@ -70,7 +73,7 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				// Invalid or Expired Token
-				requestLogger(c).Warn().Msg("invalid or expired remember token cleared")
+				subLogger.Warn().Msg("invalid or expired remember token cleared")
 				// CLEANUP: Delete invalid cookies to prevent zombie state
 				a.ClearAuthCookies(c)
 				return nil
@@ -124,7 +127,7 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 			Path:     "/",
 		})
 
-		requestLogger(c).Info().
+		subLogger.Info().
 			Str("user_id", tokenRecord.UserID.String()).
 			Msg("remember token rotated successfully")
 
@@ -132,7 +135,7 @@ func (a *AuthService) RefreshSessionFromRememberToken(c echo.Context) error {
 	})
 	if err != nil {
 		// Log internal error but don't crash request, just fail auth
-		requestLogger(c).Error().Err(err).Msg("failed to refresh session from remember token")
+		subLogger.Error().Err(err).Msg("failed to refresh session from remember token")
 		a.ClearAuthCookies(c)
 		return err
 	}

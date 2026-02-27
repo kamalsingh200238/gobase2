@@ -11,6 +11,7 @@ type WorkerConfig struct {
 	AppEnv   string `env:"APP_ENV" envDefault:"development"`
 	RedisCfg RedisConfig
 	SMTPCfg  SMTPConfig
+	LogCfg   LogConfig
 }
 
 func ReadWorkerConfig() (*WorkerConfig, error) {

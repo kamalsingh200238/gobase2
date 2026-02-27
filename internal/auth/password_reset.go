@@ -11,6 +11,7 @@ import (
 	"github.com/kamalsingh200238/gobase/internal/response"
 	routename "github.com/kamalsingh200238/gobase/internal/route-name"
 	"github.com/kamalsingh200238/gobase/internal/validation"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/kamalsingh200238/gobase/pkg/ui/components"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
 	"github.com/labstack/echo/v4"
@@ -30,7 +31,7 @@ func (r resetPasswordReq) Messages() map[string]string {
 }
 
 func (a *AuthService) ShowPasswordResetPage(c echo.Context) error {
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
 
 	token := c.QueryParam("token")
 	if token == "" {
@@ -65,7 +66,7 @@ func (a *AuthService) ShowPasswordResetPage(c echo.Context) error {
 }
 
 func (a *AuthService) ResetPassword(c echo.Context) error {
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
 
 	token := c.QueryParam("token")
 	if token == "" {

@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
 	"github.com/kamalsingh200238/gobase/internal/response"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/labstack/echo/v4"
 )
 
@@ -25,6 +26,8 @@ import (
 //  5. For state-changing requests, validate CSRF token against session.
 func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
+		subLogger := logger.FromContext(c.Request().Context())
+
 		// Try to load existing session from cookie → DB
 		var sess *Session
 		if cookie, err := c.Cookie(a.authConfig.SessionCookieName); err == nil {
@@ -34,7 +37,7 @@ func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc 
 				return err
 			})
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, ErrSessionExpired) {
-				requestLogger(c).Error().Err(err).Msg("session lookup failed")
+				subLogger.Error().Err(err).Msg("session lookup failed")
 				return response.InternalServerError(c)
 			}
 		}
@@ -58,13 +61,13 @@ func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc 
 			if a.shouldIssueGuestSession(c) {
 				guest, err := a.newSession(c, nil)
 				if err != nil {
-					requestLogger(c).Error().Err(err).Msg("failed to create guest session")
+					subLogger.Error().Err(err).Msg("failed to create guest session")
 					return response.InternalServerError(c)
 				}
 				if err := a.db.WithTransaction(c.Request().Context(), func(ctx context.Context, qtx *db.Queries) error {
 					return a.storeSession(c, guest, qtx)
 				}); err != nil {
-					requestLogger(c).Error().Err(err).Msg("failed to store guest session")
+					subLogger.Error().Err(err).Msg("failed to store guest session")
 					return response.InternalServerError(c)
 				}
 				sess = guest
@@ -75,13 +78,20 @@ func (a *AuthService) SessionMiddleware(next echo.HandlerFunc) echo.HandlerFunc 
 			}
 		}
 
-		// Session resolved — set in context
+		// Session resolved — set in context and enrich request-scoped logger
 		c.Set("session", sess)
+
+		enriched := subLogger.With().Str("session_id", sess.HashedID())
+		if sess.UserID != nil {
+			enriched = enriched.Str("user_id", sess.UserID.String())
+		}
+		newLogger := enriched.Logger()
+		c.SetRequest(c.Request().WithContext(newLogger.WithContext(c.Request().Context())))
 
 		// CSRF protection (for state-changing requests)
 		if a.requiresCSRFCheck(c) {
 			if err := a.validateCSRFToken(c, sess); err != nil {
-				requestLogger(c).Warn().
+				subLogger.Warn().
 					Str("session_id", sess.HashedID()).
 					Msg("CSRF validation failed")
 				return response.PageExpired(c)

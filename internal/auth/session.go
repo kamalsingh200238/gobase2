@@ -17,9 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/kamalsingh200238/gobase/db"
 	"github.com/kamalsingh200238/gobase/internal/toast"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 // Session represents a user session.
@@ -45,18 +44,6 @@ type Payload struct {
 // This prevents exposing raw session IDs in logs while still allowing correlation.
 func (s *Session) HashedID() string {
 	return hashToken(s.ID)[:12]
-}
-
-// requestLogger creates a sub-logger with common request context fields pre-populated.
-// Use this to avoid repeating IP, user_agent, path, and method in every log call.
-func requestLogger(c echo.Context) *zerolog.Logger {
-	l := log.With().
-		Str("ip", c.RealIP()).
-		Str("user_agent", c.Request().UserAgent()).
-		Str("path", c.Request().URL.Path).
-		Str("method", c.Request().Method).
-		Logger()
-	return &l
 }
 
 // generateRandomToken returns a cryptographically secure random token of n bytes, URL-safe base64 encoded.
@@ -220,7 +207,7 @@ func (a *AuthService) storeSession(c echo.Context, session *Session, qtx *db.Que
 
 	c.Set("session", session)
 
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
 	if session.UserID != nil {
 		subLogger.Info().
 			Str("user_id", session.UserID.String()).
@@ -238,9 +225,11 @@ func (a *AuthService) storeSession(c echo.Context, session *Session, qtx *db.Que
 // This should be called after authentication events (login, remember-me refresh) to prevent session fixation.
 // The caller is responsible for providing a transaction-bound *db.Queries (qtx).
 func (a *AuthService) regenerateSession(c echo.Context, user *db.User, qtx *db.Queries) error {
+	subLogger := logger.FromContext(c.Request().Context())
+
 	oldSession, err := a.getSession(c)
 	if err != nil {
-		requestLogger(c).Warn().Err(err).Msg("no existing session to rotate")
+		subLogger.Warn().Err(err).Msg("no existing session to rotate")
 	}
 
 	newSession, err := a.newSession(c, user)

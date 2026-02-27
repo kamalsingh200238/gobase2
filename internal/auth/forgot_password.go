@@ -15,6 +15,7 @@ import (
 	routename "github.com/kamalsingh200238/gobase/internal/route-name"
 	urlbuilder "github.com/kamalsingh200238/gobase/internal/url-builder"
 	"github.com/kamalsingh200238/gobase/internal/validation"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/kamalsingh200238/gobase/pkg/ui/components"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
 	"github.com/labstack/echo/v4"
@@ -34,7 +35,8 @@ func (r forgotPasswordReq) Messages() map[string]string {
 }
 
 func (a *AuthService) ShowForgotPasswordPage(c echo.Context) error {
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
+
 	sess, err := a.getSession(c)
 	if err != nil {
 		subLogger.Error().Err(err).Msg("failed to get session")
@@ -48,7 +50,7 @@ func (a *AuthService) ShowForgotPasswordPage(c echo.Context) error {
 }
 
 func (a *AuthService) ForgotPassword(c echo.Context) error {
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
 
 	var req forgotPasswordReq
 	if err := c.Bind(&req); err != nil {

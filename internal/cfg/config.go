@@ -33,3 +33,8 @@ type SMTPConfig struct {
 	FromAddress string `env:"MAIL_FROM_ADDRESS,required"`
 	UseTLS      bool   `env:"MAIL_USE_TLS"`
 }
+
+type LogConfig struct {
+	Level  string `env:"LOG_LEVEL"  envDefault:"info"`
+	Format string `env:"LOG_FORMAT" envDefault:"console"`
+}

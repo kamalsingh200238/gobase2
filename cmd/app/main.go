@@ -18,13 +18,15 @@ import (
 )
 
 func main() {
-	logger.New()
+	logger.Init(logger.Config{})
 
 	config, err := cfg.ReadAppConfig()
 	if err != nil {
 		log.Error().Err(err).Msg("cannot read config")
 		return
 	}
+
+	logger.Init(logger.Config{Level: config.LogCfg.Level, Format: config.LogCfg.Format})
 
 	dao, err := db.NewDB(config.DatabaseCfg.DBURL)
 	if err != nil {

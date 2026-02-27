@@ -13,13 +13,15 @@ import (
 )
 
 func main() {
-	logger.New()
+	logger.Init(logger.Config{})
 
 	config, err := cfg.ReadWorkerConfig()
 	if err != nil {
 		log.Error().Err(err).Msg("cannot read config")
 		return
 	}
+
+	logger.Init(logger.Config{Level: config.LogCfg.Level, Format: config.LogCfg.Format})
 
 	srv := asynq.NewServer(
 		asynq.RedisClientOpt{Addr: fmt.Sprintf("%s:%d", config.RedisCfg.Host, config.RedisCfg.Port)},

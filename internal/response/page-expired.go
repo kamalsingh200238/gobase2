@@ -2,9 +2,9 @@ package response
 
 import (
 	"github.com/angelofallars/htmx-go"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
 	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog/log"
 )
 
 // PageExpired handles 419 Page Expired errors (usually CSRF or session expiry).
@@ -18,14 +18,14 @@ func PageExpired(c echo.Context) error {
 			Reselect("unset").
 			Write(c.Response().Writer)
 		if err != nil {
-			log.Err(err).Msg("error in setting htmx header tags")
+			logger.FromContext(c.Request().Context()).Err(err).Msg("error in setting htmx header tags")
 			return err
 		}
 
 		// TODO: ADD TOAST HERE
 		err = Render(c, 419, pages.InternalServerErrorPage())
 		if err != nil {
-			log.Err(err).Msg("error in rendering internal server error toast")
+			logger.FromContext(c.Request().Context()).Err(err).Msg("error in rendering internal server error toast")
 			return err
 		}
 
@@ -35,7 +35,7 @@ func PageExpired(c echo.Context) error {
 	// TODO: fix the page here
 	err := Render(c, 419, pages.InternalServerErrorPage())
 	if err != nil {
-		log.Err(err).Msg("error in rendering internal server error page")
+		logger.FromContext(c.Request().Context()).Err(err).Msg("error in rendering internal server error page")
 		return err
 	}
 

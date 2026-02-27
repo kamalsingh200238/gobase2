@@ -4,14 +4,15 @@ import (
 	"fmt"
 
 	"github.com/kamalsingh200238/gobase/internal/auth"
+	customMiddleware "github.com/kamalsingh200238/gobase/internal/middleware"
 	routename "github.com/kamalsingh200238/gobase/internal/route-name"
 	"github.com/labstack/echo/v4/middleware"
 )
 
 func (s *Server) registerRoutes() error {
 	s.e.Use(middleware.Recover())
-	s.e.Use(middleware.Logger())
-	s.e.Use(middleware.RequestID())
+	s.e.Use(customMiddleware.RequestID())
+	s.e.Use(customMiddleware.RequestLogger())
 
 	s.e.Static("/static", "dist")
 

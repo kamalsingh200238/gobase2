@@ -11,6 +11,7 @@ import (
 	"github.com/kamalsingh200238/gobase/internal/response"
 	routename "github.com/kamalsingh200238/gobase/internal/route-name"
 	"github.com/kamalsingh200238/gobase/internal/validation"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
 	"github.com/labstack/echo/v4"
 	"golang.org/x/crypto/bcrypt"
@@ -32,7 +33,7 @@ func (r loginReq) Messages() map[string]string {
 // ShowLoginPage renders the login page.
 // It retrieves the current session to obtain the CSRF token for form submission.
 func (a *AuthService) ShowLoginPage(c echo.Context) error {
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
 
 	sess, err := a.getSession(c)
 	if err != nil {
@@ -51,7 +52,7 @@ func (a *AuthService) ShowLoginPage(c echo.Context) error {
 // It validates credentials, regenerates the session (prevents session fixation),
 // and issues a remember token if requested.
 func (a *AuthService) Login(c echo.Context) error {
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
 
 	var req loginReq
 	if err := c.Bind(&req); err != nil {

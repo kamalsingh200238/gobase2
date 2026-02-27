@@ -4,10 +4,10 @@ import (
 	"net/http"
 
 	"github.com/angelofallars/htmx-go"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/kamalsingh200238/gobase/pkg/ui/components"
 	"github.com/kamalsingh200238/gobase/pkg/ui/pages"
 	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog/log"
 )
 
 func InternalServerError(c echo.Context) error {
@@ -17,7 +17,7 @@ func InternalServerError(c echo.Context) error {
 			Reswap(htmx.SwapBeforeEnd).
 			Write(c.Response().Writer)
 		if err != nil {
-			log.Err(err).Msg("failed to write htmx header to response")
+			logger.FromContext(c.Request().Context()).Err(err).Msg("failed to write htmx header to response")
 			return err
 		}
 

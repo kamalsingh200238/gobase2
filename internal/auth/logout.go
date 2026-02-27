@@ -7,13 +7,14 @@ import (
 	"github.com/kamalsingh200238/gobase/db"
 	"github.com/kamalsingh200238/gobase/internal/response"
 	routename "github.com/kamalsingh200238/gobase/internal/route-name"
+	"github.com/kamalsingh200238/gobase/pkg/logger"
 	"github.com/labstack/echo/v4"
 )
 
 // Logout handles user logout by cleaning up the current device's auth state:
 // the remember token from this device's cookie, the session record, and cookies.
 func (a *AuthService) Logout(c echo.Context) error {
-	subLogger := requestLogger(c)
+	subLogger := logger.FromContext(c.Request().Context())
 
 	sess, err := a.getSession(c)
 	if err != nil {
