@@ -33,3 +33,9 @@ WHERE
 DELETE FROM sessions
 WHERE
     user_id = $1;
+
+-- name: DeleteOtherSessionsForUser :exec
+DELETE FROM sessions
+WHERE
+    user_id = $1
+    AND id != $2;

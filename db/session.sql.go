@@ -64,6 +64,23 @@ func (q *Queries) DeleteAllSessionsForUser(ctx context.Context, userID *uuid.UUI
 	return err
 }
 
+const deleteOtherSessionsForUser = `-- name: DeleteOtherSessionsForUser :exec
+DELETE FROM sessions
+WHERE
+    user_id = $1
+    AND id != $2
+`
+
+type DeleteOtherSessionsForUserParams struct {
+	UserID *uuid.UUID
+	ID     string
+}
+
+func (q *Queries) DeleteOtherSessionsForUser(ctx context.Context, arg DeleteOtherSessionsForUserParams) error {
+	_, err := q.db.Exec(ctx, deleteOtherSessionsForUser, arg.UserID, arg.ID)
+	return err
+}
+
 const deleteSessionByID = `-- name: DeleteSessionByID :exec
 DELETE FROM sessions
 WHERE

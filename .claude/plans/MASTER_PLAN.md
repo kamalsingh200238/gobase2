@@ -24,7 +24,8 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 | Email Sending | Done | SMTP with TLS/non-TLS, templ-rendered HTML bodies |
 | Email Components | Done | Full inline-styled component library (layout, button, panel, table, typography, lists) |
 | Logout | Done | Handler, route, 4 tests covering session/cookie/token clearing + redirect |
-| Auth Tests | Done | ~50 tests covering login, register, logout, session, CSRF, middleware, remember tokens |
+| Update Password | Done | OWASP-compliant: re-auth with current password, bcrypt, invalidate other sessions, delete remember tokens, session regeneration |
+| Auth Tests | Done | ~60 tests covering login, register, logout, session, CSRF, middleware, remember tokens, update password |
 | Test Isolation | Done | Transaction-per-test with savepoint rollback via `testutil.TestDAO` |
 | Test Factories | Done | UserFactory (testutil), SessionFactory + RememberTokenFactory (auth testhelpers) |
 | Test Assertions | Done | AssertStatus, AssertCookieExists, AssertCookieCleared, AssertRedirect, AssertBodyContains, AssertBodyNotContains |
@@ -44,7 +45,6 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 |---|---|---|---|
 | Forgot Password | Partial | DB table, sqlc queries, event type, publisher, worker handler, email template, UI pages | Go handler functions, route registration |
 | Password Reset | Partial | Route names defined, UI components exist | Handler functions, route registration |
-| Update Password | Partial | Dialog component exists, route name defined | Handler function, route registration |
 | Email Verification | Partial | `email_verified_at` DB column, event data has `EmailVerificationLink` field | Everything else (handler, route, token, email template) |
 | Error Pages | Partial | 403, 500 pages exist as stubs | Proper styling, 404 page, 419 page. ForbiddenPage title bug ("Internal Server Error") |
 
@@ -225,15 +225,15 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
 
 ### 1.4 Update Password (Authenticated)
 
-- [ ] Create `UpdatePassword` handler (POST):
-  - [ ] Requires authentication
-  - [ ] Validate: current password (bcrypt verify), new password, confirm password
-  - [ ] Update `password_hash` in DB
-  - [ ] Invalidate all OTHER sessions (not current one)
-  - [ ] Delete all OTHER remember tokens
-  - [ ] Return success toast (HTMX) or redirect (standard)
-- [ ] Register route: `POST /auth/update-password`
-- [ ] Tests: valid update, wrong current password, weak new password, session preservation
+- [x] Add `DeleteOtherSessionsForUser` SQL query to `db/queries/session.sql`
+- [x] Create `UpdatePassword` handler in `internal/auth/update_password.go`:
+  - [x] Requires authentication (user ID from session only -- prevents IDOR)
+  - [x] Validate: current password (bcrypt verify), new password (min 8 + strong password rule), confirm password
+  - [x] Hash new password outside transaction (avoid holding DB lock during bcrypt)
+  - [x] Transaction: update `password_hash`, delete other sessions, delete all remember tokens, regenerate session ID
+  - [x] HTMX: re-render dialog with errors (422) on failure, success toast (200) on success
+- [x] Register route: `POST /auth/update-password` in auth-required group
+- [x] Tests (8): valid update, wrong current password, weak new password (5 subtests), password mismatch, other sessions invalidated, remember tokens deleted, session regeneration, no session error
 
 ### 1.5 Email Verification
 
@@ -293,7 +293,8 @@ A production-ready Go web application starter kit with auth, RBAC, queues, email
   - [x] Guest-only routes (RequireGuest group): `/auth/login`, `/auth/register`
   - [x] Auth-required routes (RequireAuth group): `/` (home/dashboard), `/auth/logout`
   - [ ] Add remaining guest routes when implemented: `/auth/forgot-password`, `/auth/password-reset`
-  - [ ] Add remaining auth routes when implemented: `/auth/update-password`, `/auth/resend-verification`
+  - [x] Add `/auth/update-password` to auth-required group
+  - [ ] Add remaining auth routes when implemented: `/auth/resend-verification`
   - [ ] Public routes: `/healthz`, `/readyz`, `/static/*`
 - [ ] Verify HTMX flows still work correctly with middleware (test 401/302 handling)
 

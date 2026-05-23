@@ -24,6 +24,7 @@ func (s *Server) registerRoutes() error {
 	authGroup := s.e.Group("", authService.RequireAuth)
 	authGroup.GET("/", showHomePage).Name = routename.HomePage
 	authGroup.POST("/auth/logout", authService.Logout).Name = routename.AuthLogout
+	authGroup.POST("/auth/update-password", authService.UpdatePassword).Name = routename.AuthUpdatePassword
 
 	// Guest-only routes
 	guestGroup := s.e.Group("", authService.RequireGuest)
